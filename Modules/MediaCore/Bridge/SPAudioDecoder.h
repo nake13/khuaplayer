@@ -39,4 +39,6 @@ struct AVPacket;
 // Valid after setup; used by the owning audio thread for packet-level checks.
 @property (nonatomic, readonly) int codecIdValue;
 @property (nonatomic, readonly) int inputSampleRate;
+
+@property (nonatomic) double contentRateScale;
 @end

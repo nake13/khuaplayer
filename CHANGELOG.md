@@ -2,6 +2,15 @@
 
 All notable public releases will be documented here.
 
+## 0.7.1 (Unreleased)
+
+- Improved audio/video sync when seeking, changing speed, or playing files with
+  incorrect audio sample-rate metadata.
+- More reliable subtitle generation and translation, with explicit audio-language
+  selection, clearer errors, and responsive cancellation.
+- Restored full-frame-rate playback for affected RMVB videos.
+- Clarified default-player confirmations and stopped further prompts after a decline.
+
 ## 0.7.0
 
 - Improved Dolby Vision playback, thumbnails, and Motion+ compatibility.

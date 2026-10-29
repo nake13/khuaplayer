@@ -13,6 +13,7 @@
 #include "SPTimeStretch.hpp"
 #include "SPAudioPeak.hpp"
 #include "SPAudioChannelMap.hpp"
+#include "SPPlayerSessionPolicy.hpp"
 
 static const int kSampleRate = 48000;
 
@@ -20,6 +21,12 @@ static const int kMaxChannels = sp::kSPAudioMaxChannels;
 static const int kRingFrames = 24000;
 
 static const int kHistFrames = 48000 * 3;
+
+static const int kHistChunkFrames = 4096;
+
+static const int kClockHistBlocks = 1024;
+
+static const int kRateSwitchLog = 16;
 // Ramp gain changes over 20 ms. The zero-lookahead limiter attacks immediately
 // and releases toward unity over at most 100 ms. A ceiling of 1 preserves the
 // bit-exact unity bypass; this is sample-peak protection, not true-peak limiting.
@@ -67,6 +74,9 @@ typedef struct {
     std::atomic<uint32_t> _switchAppliedSeq;
     std::atomic<int64_t> _switchPlayedFrame;
     double _switchRate;
+    SPAudioRateSwitch _switchLog[kRateSwitchLog];
+    uint32_t _switchLogCount;
+    std::atomic<int64_t> _histShortfall;
     std::atomic<int32_t> _lastRenderFrames;
     BOOL _regenerating;
     int32_t _lastSeenEpoch;
@@ -85,10 +95,22 @@ typedef struct {
     uint32_t _dspStartSeen;
 
     std::atomic<uint32_t> _clkSeq;
-    std::atomic<int64_t> _clkHostUs;
     std::atomic<int64_t> _clkFramesStart;
     std::atomic<int32_t> _clkFramesReal;
     std::atomic<int64_t> _clkReadIdx;
+
+    struct SPClockSlot {
+        std::atomic<int64_t> tag;
+        std::atomic<int64_t> hostUs;
+        std::atomic<int64_t> framesStart;
+        std::atomic<int32_t> framesReal;
+    };
+    SPClockSlot _clkHist[kClockHistBlocks];
+    std::atomic<int64_t> _clkHistHead;
+
+    std::atomic<int64_t> _outputLatencyUs;
+
+    std::atomic<int64_t> _clkFloor;
 
     std::atomic<int> _channels;
     std::mutex _layoutMtx;
@@ -142,10 +164,14 @@ static inline int64_t spAudioHostUs(uint64_t ticks) {
         _dspStartGeneration.store(0);
         _dspStartSeen = 0;
         _clkSeq.store(0);
-        _clkHostUs.store(0);
         _clkFramesStart.store(0);
         _clkFramesReal.store(0);
         _clkReadIdx.store(0);
+        _clkHistHead.store(0);
+        _switchLogCount = 0;
+        _histShortfall.store(0);
+        _outputLatencyUs.store(0);
+        _clkFloor.store(0);
         _ring.buf = (float *)calloc((size_t)kRingFrames * kMaxChannels, sizeof(float));
         _channels.store(2);
         _negotiatedOnce = false;
@@ -215,6 +241,60 @@ static AudioDeviceID spDefaultOutputDevice(void) {
         return kAudioObjectUnknown;
     }
     return dev;
+}
+
+static int64_t spDeviceOutputLatencyUs(AudioDeviceID dev, int depth = 0) {
+    if (dev == kAudioObjectUnknown) return 0;
+    UInt32 deviceLatency = 0, streamLatency = 0, sz = sizeof(UInt32);
+    AudioObjectPropertyAddress a = { kAudioDevicePropertyLatency,
+                                     kAudioObjectPropertyScopeOutput,
+                                     kAudioObjectPropertyElementMain };
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &deviceLatency) != noErr) deviceLatency = 0;
+    a.mSelector = kAudioDevicePropertyStreams;
+    UInt32 streamsSize = 0;
+    if (AudioObjectGetPropertyDataSize(dev, &a, 0, NULL, &streamsSize) == noErr &&
+        streamsSize >= sizeof(AudioStreamID)) {
+        std::vector<AudioStreamID> streams(streamsSize / sizeof(AudioStreamID));
+        if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &streamsSize, streams.data()) == noErr) {
+            AudioObjectPropertyAddress sa = { kAudioStreamPropertyLatency,
+                                              kAudioObjectPropertyScopeGlobal,
+                                              kAudioObjectPropertyElementMain };
+            sz = sizeof(UInt32);
+            if (AudioObjectGetPropertyData(streams[0], &sa, 0, NULL, &sz, &streamLatency) != noErr) streamLatency = 0;
+        }
+    }
+    Float64 rate = 0;
+    sz = sizeof(rate);
+    AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate,
+                                      kAudioObjectPropertyScopeGlobal,
+                                      kAudioObjectPropertyElementMain };
+    double us = 0;
+    if (AudioObjectGetPropertyData(dev, &ra, 0, NULL, &sz, &rate) == noErr && rate > 0) {
+        us = ((double)deviceLatency + (double)streamLatency) * 1e6 / rate;
+    }
+    AudioClassID cls = 0;
+    sz = sizeof(cls);
+    AudioObjectPropertyAddress ca = { kAudioObjectPropertyClass,
+                                      kAudioObjectPropertyScopeGlobal,
+                                      kAudioObjectPropertyElementMain };
+    if (depth == 0 && AudioObjectGetPropertyData(dev, &ca, 0, NULL, &sz, &cls) == noErr &&
+        cls == kAudioAggregateDeviceClassID) {
+        AudioObjectPropertyAddress la = { kAudioAggregateDevicePropertyActiveSubDeviceList,
+                                          kAudioObjectPropertyScopeGlobal,
+                                          kAudioObjectPropertyElementMain };
+        UInt32 listSize = 0;
+        if (AudioObjectGetPropertyDataSize(dev, &la, 0, NULL, &listSize) == noErr &&
+            listSize >= sizeof(AudioObjectID)) {
+            std::vector<AudioObjectID> subs(listSize / sizeof(AudioObjectID));
+            if (AudioObjectGetPropertyData(dev, &la, 0, NULL, &listSize, subs.data()) == noErr) {
+                for (AudioObjectID sub : subs) {
+                    const int64_t subUs = spDeviceOutputLatencyUs(sub, depth + 1);
+                    if ((double)subUs > us) us = (double)subUs;
+                }
+            }
+        }
+    }
+    return (us > 0 && us < 5e6) ? (int64_t)us : 0;
 }
 
 static UInt32 spDeviceOutputChannels(AudioDeviceID dev) {
@@ -406,6 +486,35 @@ static AudioDeviceID spFindOutputDeviceByName(const char *needle) {
     _devListener = nil;
 }
 
+- (void)refreshOutputLatency {
+    int64_t us;
+    const char *forced = nullptr;
+#if SP_INTERNAL_BUILD && !SP_APP_STORE
+    forced = spAutomation() ? getenv("SP_AUDIO_LATENCY_MS") : nullptr;
+#endif
+    if (forced) {
+        us = (int64_t)(atof(forced) * 1000.0);
+        if (us < 0) us = 0;
+    } else {
+        us = spDeviceOutputLatencyUs(_boundDevice != kAudioObjectUnknown ? _boundDevice
+                                                                         : spDefaultOutputDevice());
+    }
+    const int64_t old = _outputLatencyUs.exchange(us);
+    if (spDebug() && llabs(old - us) >= 1000) {
+        NSLog(@"[Audio] 输出延迟 %.1fms%@", us / 1000.0, forced ? @"（SP_AUDIO_LATENCY_MS）" : @"");
+    }
+}
+
+- (int64_t)outputLatencyUs { return _outputLatencyUs.load(std::memory_order_relaxed); }
+
+- (void)scheduleOutputLatencyRefresh {
+    __weak SPAudioOutput *weakSelf = self;
+    dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
+    dispatch_async(q, ^{ [weakSelf refreshOutputLatency]; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), q,
+                   ^{ [weakSelf refreshOutputLatency]; });
+}
+
 - (void)handleDefaultDeviceChanged {
     bool pending = false, reapply = false;
     sp::AudioOutputLayout applied;
@@ -420,6 +529,8 @@ static AudioDeviceID spFindOutputDeviceByName(const char *needle) {
         NSLog(@"[Audio] 默认输出设备变化：协商=%s（%d 路设备）%@", _negotiated.name(),
               _negotiated.deviceChannels, pending ? @"→ 待重配" : @"→ 布局不变");
     }
+
+    [self scheduleOutputLatencyRefresh];
     if (pending) {
         void (^h)(void) = self.outputLayoutChangeHandler;
         if (h) h();
@@ -478,6 +589,7 @@ static AudioDeviceID spFindOutputDeviceByName(const char *needle) {
         AudioUnitUninitialize(_unit);
         return fail();
     }
+    [self refreshOutputLatency];
     bool pendingAfterSetup = false;
     {
         std::lock_guard<std::mutex> lk(_layoutMtx);
@@ -502,6 +614,7 @@ static AudioDeviceID spFindOutputDeviceByName(const char *needle) {
             _dspStartGeneration.fetch_add(1, std::memory_order_release);
             if (AudioOutputUnitStart(_unit) == noErr) {
                 _running.store(true);
+                [self scheduleOutputLatencyRefresh];
             }
         }
 
@@ -731,11 +844,25 @@ static OSStatus renderCallback(void *inRefCon,
 
         self->_clkSeq.store(s + 1, std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_release);
-        self->_clkHostUs.store(spAudioHostUs(host), std::memory_order_relaxed);
         self->_clkFramesStart.store(pre, std::memory_order_relaxed);
         self->_clkFramesReal.store(n, std::memory_order_relaxed);
         self->_clkReadIdx.store(readIdx + n, std::memory_order_relaxed);
         self->_clkSeq.store(s + 2, std::memory_order_release);
+
+        const int64_t idx = self->_clkHistHead.load(std::memory_order_relaxed);
+        const bool silenceContinues =
+            n == 0 && idx > 0 &&
+            self->_clkHist[(idx - 1) % kClockHistBlocks].framesReal.load(std::memory_order_relaxed) == 0;
+        if (!silenceContinues) {
+            SPClockSlot &slot = self->_clkHist[idx % kClockHistBlocks];
+            slot.tag.store(-1, std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_release);
+            slot.hostUs.store(spAudioHostUs(host), std::memory_order_relaxed);
+            slot.framesStart.store(pre, std::memory_order_relaxed);
+            slot.framesReal.store(n, std::memory_order_relaxed);
+            slot.tag.store(idx, std::memory_order_release);
+            self->_clkHistHead.store(idx + 1, std::memory_order_release);
+        }
     }
 
     self->_playedFrames.fetch_add(n, std::memory_order_relaxed);
@@ -755,6 +882,7 @@ static OSStatus renderCallback(void *inRefCon,
         _dspStartGeneration.fetch_add(1, std::memory_order_release);
         if (AudioOutputUnitStart(_unit) == noErr) {
             _running.store(true);
+            [self scheduleOutputLatencyRefresh];
         }
     }
 }
@@ -773,6 +901,12 @@ static OSStatus renderCallback(void *inRefCon,
 
 - (void)reset {
     [self resetInvalidateSettingChannels:0];
+}
+
+- (void)resetForRate:(double)rate {
+    [self resetInvalidateSettingChannels:0];
+    std::lock_guard<std::mutex> lk(_publishMtx);
+    _switchRate = (rate > 0.05 && rate <= 5.0) ? rate : 1.0;
 }
 
 - (void)resetInvalidateSettingChannels:(int)channels {
@@ -812,6 +946,26 @@ static OSStatus renderCallback(void *inRefCon,
     return _switchPlayedFrame.load(std::memory_order_acquire);
 }
 
+- (uint32_t)rateSwitchRequestSeq {
+    return _switchSeq.load(std::memory_order_acquire);
+}
+
+- (int)appliedRateSwitchesAfterSeq:(uint32_t)seq into:(SPAudioRateSwitch *)out max:(int)max {
+    std::lock_guard<std::mutex> lk(_publishMtx);
+    int n = 0;
+    const uint32_t first = _switchLogCount > (uint32_t)kRateSwitchLog
+                               ? _switchLogCount - kRateSwitchLog : 0;
+    for (uint32_t i = first; i < _switchLogCount && n < max; i++) {
+        const SPAudioRateSwitch &e = _switchLog[i % kRateSwitchLog];
+        if (e.seq > seq) out[n++] = e;
+    }
+    return n;
+}
+
+- (int64_t)rateSwitchHistoryShortfallFrames {
+    return _histShortfall.load(std::memory_order_relaxed);
+}
+
 - (void)servicePendingRateSwitchWithEpoch:(int32_t)epoch {
     if (_dead.load() || !_switchPending.load(std::memory_order_acquire)) return;
     if (epoch != _epoch.load()) return;
@@ -837,21 +991,46 @@ static OSStatus renderCallback(void *inRefCon,
 }
 
 - (int64_t)clockFrames {
-    for (int i = 0; i < 8; i++) {
-        uint32_t s1 = _clkSeq.load(std::memory_order_acquire);
-        if (s1 & 1) continue;
-        int64_t hostUs = _clkHostUs.load(std::memory_order_relaxed);
-        int64_t start = _clkFramesStart.load(std::memory_order_relaxed);
-        int32_t real = _clkFramesReal.load(std::memory_order_relaxed);
+
+    const int64_t head = _clkHistHead.load(std::memory_order_acquire);
+
+    const int count = (int)std::min<int64_t>(head, kClockHistBlocks - 1);
+    auto get = [&](int k, sp::SPClockBlock *b) -> bool {
+        const int64_t idx = head - 1 - k;
+        const SPClockSlot &slot = _clkHist[idx % kClockHistBlocks];
+        if (slot.tag.load(std::memory_order_acquire) != idx) return false;
+        b->hostUs = slot.hostUs.load(std::memory_order_relaxed);
+        b->framesStart = slot.framesStart.load(std::memory_order_relaxed);
+        b->framesReal = slot.framesReal.load(std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_acquire);
-        if (_clkSeq.load(std::memory_order_relaxed) != s1) continue;
-        if (hostUs <= 0) break;
-        int64_t adv = (spAudioHostUs(mach_absolute_time()) - hostUs) * kSampleRate / 1000000;
-        if (adv < 0) adv = 0;
-        if (adv > real) adv = real;
-        return start + adv;
-    }
-    return _playedFrames.load();
+        return slot.tag.load(std::memory_order_relaxed) == idx;
+    };
+    int64_t v = 0;
+    const bool have = sp::spAudibleClockFromBlocks(
+        get, count, spAudioHostUs(mach_absolute_time()),
+        _outputLatencyUs.load(std::memory_order_relaxed), kSampleRate, &v);
+
+    int64_t floor = _clkFloor.load(std::memory_order_relaxed);
+    if (!have) return floor;
+    while (v > floor && !_clkFloor.compare_exchange_weak(floor, v, std::memory_order_relaxed)) {}
+    return v > floor ? v : floor;
+}
+
+- (BOOL)hasUnheardFrames {
+    return [self clockFrames] < [self nextContentFrame];
+}
+
+- (int64_t)ringHeadFrame {
+    return _playedFrames.load(std::memory_order_relaxed);
+}
+
+- (int64_t)nextContentFrame {
+    int64_t readIdx = 0, played = 0;
+    [self snapshotReadIdx:&readIdx playedFrames:&played];
+    int64_t disc = _discardUpTo.load(std::memory_order_acquire);
+    if (disc > readIdx) readIdx = disc;
+    int64_t buffered = _ring.writeIdx.load(std::memory_order_acquire) - readIdx;
+    return played + (buffered > 0 ? buffered : 0);
 }
 
 - (void)snapshotReadIdx:(int64_t *)readIdx playedFrames:(int64_t *)played {
@@ -938,43 +1117,43 @@ static OSStatus renderCallback(void *inRefCon,
         _histTotal = 0;
     }
 
-    if (_switchPending.load(std::memory_order_acquire)) {
-        [self applyPendingRateSwitchWithEpoch:epoch];
-        if (_epoch.load() != epoch) return NO;
-    }
-    const int64_t packetInStart = _histTotal;
+    for (int off = 0; off < count; ) {
 
-    if (!_hist) {
-        _hist = (float *)calloc((size_t)kHistFrames * ch, sizeof(float));
-        if (!_hist) return NO;
-    }
-    {
-
-        const float *src = data;
-        int keep = count;
-        if (keep > kHistFrames) {
-            src += (size_t)(keep - kHistFrames) * ch;
-            keep = kHistFrames;
+        if (_switchPending.load(std::memory_order_acquire)) {
+            [self applyPendingRateSwitchWithEpoch:epoch];
+            if (_epoch.load() != epoch) return off == 0 ? NO : YES;
         }
-        int64_t pos = (_histTotal + (count - keep)) % kHistFrames;
-        int first = (int)std::min<int64_t>(keep, kHistFrames - pos);
-        memcpy(_hist + pos * ch, src, (size_t)first * ch * sizeof(float));
-        if (keep > first) {
-            memcpy(_hist, src + (size_t)first * ch,
-                   (size_t)(keep - first) * ch * sizeof(float));
+        const int n = std::min(kHistChunkFrames, count - off);
+        const float *chunk = data + (size_t)off * ch;
+        const int64_t chunkInStart = _histTotal;
+
+        if (!_hist) {
+            _hist = (float *)calloc((size_t)kHistFrames * ch, sizeof(float));
+            if (!_hist) return NO;
         }
-        _histTotal += count;
-    }
+        {
+            const int64_t pos = _histTotal % kHistFrames;
+            const int first = (int)std::min<int64_t>(n, kHistFrames - pos);
+            memcpy(_hist + pos * ch, chunk, (size_t)first * ch * sizeof(float));
+            if (n > first) {
+                memcpy(_hist, chunk + (size_t)first * ch, (size_t)(n - first) * ch * sizeof(float));
+            }
+            _histTotal += n;
+        }
 
-    {
-        std::lock_guard<std::mutex> lk(_publishMtx);
-        if (_switchSeq.load(std::memory_order_acquire) != 0) rate = _switchRate;
-    }
-    _rate = (rate > 0.05 && rate <= 5.0) ? rate : 1.0;
-    [self noteSegmentForRateIfNeededAtInput:packetInStart];
-    if (![self emitInput:data frames:count epoch:epoch]) {
+        double chunkRate = rate;
+        {
+            std::lock_guard<std::mutex> lk(_publishMtx);
+            if (_switchSeq.load(std::memory_order_acquire) != 0) chunkRate = _switchRate;
+        }
+        _rate = (chunkRate > 0.05 && chunkRate <= 5.0) ? chunkRate : 1.0;
+        [self noteSegmentForRateIfNeededAtInput:chunkInStart];
+        if (![self emitInput:chunk frames:n epoch:epoch]) {
 
-        [self applyPendingRateSwitchWithEpoch:epoch];
+            [self applyPendingRateSwitchWithEpoch:epoch];
+            if (_dead.load() || _writeAbort.load() || _epoch.load() != epoch) return YES;
+        }
+        off += n;
     }
     return YES;
 }
@@ -1046,6 +1225,9 @@ static OSStatus renderCallback(void *inRefCon,
             }
 
             _switchPlayedFrame.store(clkPlayed + (outPos - base), std::memory_order_release);
+
+            _switchLog[_switchLogCount % kRateSwitchLog] = {seq, clkPlayed + (outPos - base), newRate};
+            _switchLogCount++;
             _switchAppliedSeq.store(seq, std::memory_order_release);
         }
         _rate = newRate;
@@ -1058,7 +1240,12 @@ static OSStatus renderCallback(void *inRefCon,
             continue;
         }
         const int64_t oldest = std::max<int64_t>(0, _histTotal - kHistFrames);
-        if (inPos < oldest) inPos = oldest;
+        if (inPos < oldest) {
+
+            _histShortfall.fetch_add(oldest - inPos, std::memory_order_relaxed);
+            NSLog(@"[Audio] 倍速切换：重生成起点早于输入历史，跳过 %lld 帧", (long long)(oldest - inPos));
+            inPos = oldest;
+        }
         if (inPos > _histTotal) inPos = _histTotal;
 
         const int ch = [self writerChannels];

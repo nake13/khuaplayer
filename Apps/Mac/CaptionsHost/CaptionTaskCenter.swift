@@ -30,12 +30,18 @@ final class CaptionTaskCenter {
         fileprivate(set) var isFinished = false
         fileprivate(set) var isStopping = false
         fileprivate(set) var isWaitingForPlayback = false
+        /// A system model download is in flight (speech model or translation
+        /// languages). The system ignores cancellation and finishes on its own, so
+        /// Stop hands the running slot back immediately instead of waiting for it.
+        fileprivate(set) var isAwaitingSystemDownload = false
         fileprivate(set) var error: Error?
         fileprivate(set) var hasStarted = false
         fileprivate(set) var completionMessage: String?
         /// Set when Stop Previous displaced this task, so the stopped capsule can name the successor.
         fileprivate(set) var supersededByName: String?
         var note: String?
+        /// Set when translation was requested but the audio language matched the target, so the result is transcription only.
+        var transcribedOnlyLanguage: String?
         var preparationMessage: String?
         weak var presentationWindow: NSWindow?
         fileprivate var prepare: (@MainActor (Task) async throws -> Prepared)?
@@ -88,6 +94,7 @@ final class CaptionTaskCenter {
     private(set) var queue: [Task] = []
     /// The latest result completed without a visible task capsule; clear it when a new task starts.
     private(set) var lastOutcome: (name: String, error: Error?)?
+
     private(set) var recoverableSaves: [Task] = []
     private(set) var savingRecovery: Task?
     private static let recoveryIO = DispatchQueue(label: "dev.khuaplayer.captions.recovery", qos: .utility)
@@ -178,7 +185,14 @@ final class CaptionTaskCenter {
             }
             task.isStopping = true
             task.preparationTask?.cancel()
-            notifyProgress(task)
+            // Stop always hands the slot back at once. Waiting for the work to exit
+            // let one stuck source hold every later request hostage: system model
+            // downloads ignore cancellation (verified on macOS 26), and a read on an
+            // unreachable network volume cannot be interrupted once it is in the
+            // kernel. A stopped engine never writes (stop is decided under the same
+            // lock as the final commit), and its late callbacks are detached in
+            // finish, so the orphaned work only drains in the background.
+            finish(task, error: CancellationError())
         } else {
             queue.removeAll { $0 === task }
             finish(task, error: CancellationError())
@@ -207,6 +221,7 @@ final class CaptionTaskCenter {
             do {
                 try _Concurrency.Task.checkCancellation()
                 let prepared = try await prepare(task)
+                guard !task.isFinished else { return } // stopped while preparing
                 try _Concurrency.Task.checkCancellation()
                 task.prepare = nil
                 task.preparationTask = nil
@@ -237,9 +252,10 @@ final class CaptionTaskCenter {
     }
 
     /// Preparation state updates only the UI, without extra computation or synchronous waits.
-    func preparationChanged(_ task: Task, message: String) {
+    func preparationChanged(_ task: Task, message: String, awaitingSystemDownload: Bool = false) {
         guard running === task, task.engine == nil, task.prepare != nil, !task.isStopping else { return }
         task.preparationMessage = message
+        task.isAwaitingSystemDownload = awaitingSystemDownload
         notifyProgress(task)
     }
 
@@ -258,6 +274,8 @@ final class CaptionTaskCenter {
             task.progress = p
             task.phase = phase
             task.eta = nil
+            if case .downloadingModel = phase { task.isAwaitingSystemDownload = true }
+            else { task.isAwaitingSystemDownload = false }
             let pct = Int((p * 100).rounded())
             switch phase {
             case .transcribing(_, let eta):
@@ -289,7 +307,11 @@ final class CaptionTaskCenter {
         guard !task.isFinished else { return }
         task.isFinished = true
         task.isWaitingForPlayback = false
+        task.isAwaitingSystemDownload = false
         task.error = error
+        if ProcessInfo.processInfo.environment["SP_DEBUG"] != nil {
+            NSLog("[Captions] 任务结束 %@：%@", task.mediaName, error.map { "\($0)" } ?? "成功")
+        }
         // Finished windows need display events and output names, not the ASR
         // words, translation caches, file-source cues or executor graph.
         if let engine = task.engine {
@@ -422,7 +444,7 @@ final class CaptionTaskCenter {
                 } catch {
                     let failure = NSAlert()
                     failure.messageText = L("captions.save.title")
-                    failure.informativeText = error.localizedDescription
+                    failure.informativeText = Self.failureReason(error)
                     if let window, window.isVisible { failure.beginSheetModal(for: window, completionHandler: nil) }
                     else { failure.runModal() }
                 }
@@ -537,8 +559,8 @@ final class CaptionTaskCenter {
             let title: String
             if task.error is CancellationError { title = L("captions.status.stopped") }
             else if let save = task.error as? CaptionSaveError { title = Self.saveFailureMessage(save) }
-            else if let error = task.error { title = L("captions.status.failed", error.localizedDescription) }
-            else { title = task.completionMessage ?? L("captions.status.done", task.sidecarURL?.lastPathComponent ?? task.mediaName) }
+            else if let error = task.error { title = L("captions.status.failed", Self.failureReason(error)) }
+            else { title = task.completionMessage ?? Self.doneMessage(task) }
             return DialogContent(title: title, message: "", primaryTitle: L("captions.button.done"),
                                  secondaryTitle: nil, secondaryEnabled: false)
         }
@@ -565,6 +587,10 @@ final class CaptionTaskCenter {
                 message = L("captions.dialog.running", Self.percentage(task.progress))
                 if let eta = task.eta, eta.isFinite, eta >= 60 { message += L("captions.dialog.eta", Self.formatETA(eta)) }
             }
+            if task.isAwaitingSystemDownload {
+                message += "\n" + (task.engine == nil ? L("captions.dialog.translationDownloadHint")
+                                                      : L("captions.dialog.speechDownloadHint"))
+            }
             message += "\n" + L("captions.dialog.stopLoses")
         }
         return DialogContent(title: L("captions.dialog.runningTitle", task.mediaName), message: message,
@@ -574,6 +600,62 @@ final class CaptionTaskCenter {
 
     private static func percentage(_ progress: Double) -> Int {
         progress.isFinite ? Int((min(1, max(0, progress)) * 100).rounded()) : 0
+    }
+
+    /// Success message. A transcription-only result explains why there is no translation and how to correct a wrong audio language.
+    static func doneMessage(_ task: Task) -> String {
+        let name = task.sidecarURL?.lastPathComponent ?? task.mediaName
+        guard let language = task.transcribedOnlyLanguage else { return L("captions.status.done", name) }
+        return L("captions.status.doneTranscribedOnly", name, language)
+    }
+
+    /// One place turns any failure into a sentence a user can act on. Our own
+    /// errors already say what happened; system and FFmpeg errors are mapped by
+    /// cause (file gone, no access, volume unreachable, incomplete download,
+    /// service failure, network) instead of surfacing "error 1." or an errno.
+    static func failureReason(_ error: Error) -> String {
+        if let save = error as? CaptionSaveError { return saveFailureMessage(save) }
+        let ns = error as NSError
+        switch ns.domain {
+        case "SPCaptionSource":
+            return ns.code == 2 ? L("captions.error.sourceGrowing") : L("captions.error.sourceIncomplete")
+        case "SPCaptionAudioReader", "SPCaptionSubtitleReader":
+            // FFmpeg codes: AVERROR(e) == -e; tagged codes are negative FourCCs.
+            switch -ns.code {
+            case Int(ENOENT): return L("captions.error.mediaMissing")
+            case Int(EACCES), Int(EPERM): return L("captions.error.mediaNoPermission")
+            case Int(EIO), Int(ETIMEDOUT), Int(ENXIO), Int(ENOTCONN), Int(EHOSTDOWN), Int(EHOSTUNREACH),
+                 Int(ENETDOWN), Int(ENETUNREACH), Int(ESTALE), Int(ENODEV):
+                return L("captions.error.mediaUnreachable")
+            default: break
+            }
+            if ns.code == -(0xF8 | 0x53 << 8 | 0x54 << 16 | 0x52 << 24) { // AVERROR_STREAM_NOT_FOUND = FFERRTAG(0xF8,'S','T','R')
+                return ns.domain == "SPCaptionAudioReader" ? L("captions.error.noAudioTrack") : L("captions.error.mediaDamaged")
+            }
+            return L("captions.error.mediaDamaged")
+        case NSPOSIXErrorDomain:
+            switch Int32(ns.code) {
+            case ENOENT: return L("captions.error.mediaMissing")
+            case EACCES, EPERM: return L("captions.error.mediaNoPermission")
+            default: return L("captions.error.mediaUnreachable")
+            }
+        case NSCocoaErrorDomain where ns.code == 4097 || ns.code == 4099: // XPC interrupted / invalid
+            return L("captions.error.serviceUnresponsive")
+        case NSCocoaErrorDomain where (NSFileReadNoSuchFileError == ns.code || NSFileNoSuchFileError == ns.code):
+            return L("captions.error.mediaMissing")
+        case NSCocoaErrorDomain where ns.code == NSFileReadNoPermissionError:
+            return L("captions.error.mediaNoPermission")
+        case NSCocoaErrorDomain where (256...511).contains(ns.code): // NSFileReadErrorMinimum...Maximum
+            return L("captions.error.mediaUnreachable")
+        case NSURLErrorDomain:
+            return L("captions.error.network")
+        case "SFSpeechErrorDomain", "kAFAssistantErrorDomain", "SpeechAnalyzerErrorDomain":
+            return L("captions.error.speechService", ns.localizedDescription)
+        default:
+            if ns.domain.hasPrefix("Translation") { return L("captions.error.translationService", ns.localizedDescription) }
+            if ns.domain.hasPrefix("Speech") { return L("captions.error.speechService", ns.localizedDescription) }
+            return error.localizedDescription
+        }
     }
 
     static func saveFailureMessage(_ error: CaptionSaveError) -> String {

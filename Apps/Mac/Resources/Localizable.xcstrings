@@ -2757,6 +2757,112 @@
         }
       }
     },
+    "captions.dialog.speechDownloadHint": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das System lädt das Spracherkennungsmodell. Bei langsamer Verbindung kann das einige Minuten dauern. „Stoppen“ unterbricht den Download nicht – beim nächsten Mal ist das Modell sofort verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system downloads the speech model. This can take a few minutes on a slow connection. Stopping does not interrupt the download, so the model will be ready next time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El sistema descarga el modelo de voz. Con una conexión lenta puede tardar unos minutos. Detener no interrumpe la descarga: el modelo estará listo la próxima vez."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le système télécharge le modèle vocal. Avec une connexion lente, cela peut prendre quelques minutes. Arrêter n’interrompt pas le téléchargement : le modèle sera prêt la prochaine fois."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem mengunduh model ucapan. Pada koneksi lambat ini bisa memakan beberapa menit. Berhenti tidak membatalkan unduhan, jadi model akan siap di lain waktu."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il sistema scarica il modello vocale. Con una connessione lenta può richiedere qualche minuto. Interrompere non annulla il download: il modello sarà pronto la prossima volta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声モデルはシステムがダウンロードします。回線が遅いと数分かかることがあります。停止してもダウンロードは中断されないため、次回はすぐに使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 모델은 시스템이 다운로드합니다. 네트워크가 느리면 몇 분 걸릴 수 있습니다. 중단해도 다운로드는 계속되므로 다음에는 바로 사용할 수 있습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het systeem downloadt het spraakmodel. Bij een trage verbinding kan dit enkele minuten duren. Stoppen onderbreekt de download niet, dus het model is de volgende keer direct beschikbaar."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System pobiera model mowy. Przy wolnym łączu może to potrwać kilka minut. Zatrzymanie nie przerywa pobierania – następnym razem model będzie od razu gotowy."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O sistema baixa o modelo de voz. Em uma conexão lenta isso pode levar alguns minutos. Parar não interrompe o download, então o modelo estará pronto na próxima vez."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система загружает модель распознавания речи. При медленном соединении это может занять несколько минут. Остановка не прерывает загрузку — в следующий раз модель будет сразу готова."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ระบบจะดาวน์โหลดโมเดลเสียงพูด หากเครือข่ายช้าอาจใช้เวลาหลายนาที การหยุดจะไม่ยกเลิกการดาวน์โหลด ครั้งถัดไปจึงใช้งานได้ทันที"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konuşma modelini sistem indirir. Yavaş bağlantıda bu birkaç dakika sürebilir. Durdurmak indirmeyi kesmez; model bir dahaki sefere hazır olur."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hệ thống tải mô hình giọng nói. Mạng chậm có thể mất vài phút. Dừng không làm gián đoạn việc tải, lần sau mô hình sẽ sẵn sàng ngay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音模型由系统下载，网速慢时可能需要几分钟。停止不会中断下载，装好后下次直接可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音模型由系統下載，網速慢時可能需要幾分鐘。停止不會中斷下載，裝好後下次即可直接使用。"
+          }
+        }
+      }
+    },
     "captions.dialog.stillGeneratingTitle": {
       "localizations": {
         "de": {
@@ -2969,108 +3075,850 @@
         }
       }
     },
-    "captions.error.detectFailed": {
+    "captions.dialog.translationDownloadHint": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Audiosprache konnte nicht erkannt werden. Bitte manuell auswählen."
+            "value": "Das System lädt die Übersetzungssprachen im Hintergrund. Bei langsamer Verbindung kann das einige Minuten dauern; sobald sie installiert sind, startet die Erzeugung automatisch. Den Fortschritt siehst du unter „Systemeinstellungen > Allgemein > Sprache & Region > Übersetzungssprachen“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The audio language could not be detected. Choose it manually."
+            "value": "The system downloads translation languages in the background. This can take a few minutes on a slow connection, and generation starts automatically once they are installed. Check progress in System Settings > General > Language & Region > Translation Languages."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido detectar el idioma del audio. Selecciónalo manualmente."
+            "value": "El sistema descarga los idiomas de traducción en segundo plano. Con una conexión lenta puede tardar unos minutos; en cuanto estén instalados, la generación empieza sola. Puedes ver el progreso en «Ajustes del Sistema > General > Idioma y región > Idiomas de traducción»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La langue de l’audio n’a pas pu être détectée. Choisissez-la manuellement."
+            "value": "Le système télécharge les langues de traduction en arrière-plan. Avec une connexion lente, cela peut prendre quelques minutes ; dès qu’elles sont installées, la génération démarre toute seule. Suivez la progression dans « Réglages Système > Général > Langue et région > Langues de traduction »."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bahasa audio tidak dapat dideteksi. Pilih secara manual."
+            "value": "Sistem mengunduh bahasa terjemahan di latar belakang. Pada koneksi lambat ini bisa memakan beberapa menit; begitu terpasang, pembuatan subtitle dimulai otomatis. Lihat progresnya di “Pengaturan Sistem > Umum > Bahasa & Wilayah > Bahasa Terjemahan”."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossibile rilevare la lingua dell’audio. Selezionala manualmente."
+            "value": "Il sistema scarica le lingue di traduzione in background. Con una connessione lenta può richiedere qualche minuto; appena sono installate, la generazione parte da sola. Puoi seguire l’avanzamento in “Impostazioni di Sistema > Generali > Lingua e Regione > Lingue di traduzione”."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声の言語を検出できませんでした。手動で選択してください。"
+            "value": "翻訳言語はシステムがバックグラウンドでダウンロードします。回線が遅いと数分かかることがあり、インストールが終わると自動的に生成を始めます。進み具合は「システム設定 > 一般 > 言語と地域 > 翻訳言語」で確認できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오디오 언어를 감지하지 못했습니다. 직접 선택해 주세요."
+            "value": "번역 언어는 시스템이 백그라운드에서 다운로드합니다. 네트워크가 느리면 몇 분 걸릴 수 있으며, 설치가 끝나면 자동으로 생성을 시작합니다. 진행 상황은 ‘시스템 설정 > 일반 > 언어 및 지역 > 번역 언어’에서 확인할 수 있습니다."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De audiotaal kon niet worden gedetecteerd. Kies deze handmatig."
+            "value": "Het systeem downloadt de vertaaltalen op de achtergrond. Bij een trage verbinding kan dit enkele minuten duren; zodra ze zijn geïnstalleerd, start het genereren vanzelf. Bekijk de voortgang in ‘Systeeminstellingen > Algemeen > Taal en regio > Vertaaltalen’."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nie udało się wykryć języka dźwięku. Wybierz go ręcznie."
+            "value": "System pobiera języki tłumaczenia w tle. Przy wolnym łączu może to potrwać kilka minut; gdy tylko zostaną zainstalowane, generowanie rozpocznie się automatycznie. Postęp sprawdzisz w „Ustawienia systemowe > Ogólne > Język i region > Języki tłumaczenia”."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não foi possível detectar o idioma do áudio. Selecione-o manualmente."
+            "value": "O sistema baixa os idiomas de tradução em segundo plano. Em uma conexão lenta isso pode levar alguns minutos; assim que estiverem instalados, a geração começa sozinha. Acompanhe o progresso em “Ajustes do Sistema > Geral > Idioma e Região > Idiomas de Tradução”."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удалось определить язык аудио. Выберите его вручную."
+            "value": "Система загружает языки перевода в фоновом режиме. При медленном соединении это может занять несколько минут; как только они будут установлены, создание субтитров начнётся автоматически. Ход загрузки можно посмотреть в «Системные настройки > Основные > Язык и регион > Языки перевода»."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ตรวจไม่พบภาษาของเสียง โปรดเลือกภาษาด้วยตนเอง"
+            "value": "ระบบจะดาวน์โหลดภาษาสำหรับการแปลในเบื้องหลัง หากเครือข่ายช้าอาจใช้เวลาหลายนาที และจะเริ่มสร้างคำบรรยายโดยอัตโนมัติเมื่อติดตั้งเสร็จ ดูความคืบหน้าได้ที่ “การตั้งค่าระบบ > ทั่วไป > ภาษาและภูมิภาค > ภาษาสำหรับการแปล”"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sesin dili algılanamadı. Lütfen elle seçin."
+            "value": "Çeviri dillerini sistem arka planda indirir. Yavaş bağlantıda bu birkaç dakika sürebilir; yüklendikten sonra oluşturma kendiliğinden başlar. İlerlemeyi “Sistem Ayarları > Genel > Dil ve Bölge > Çeviri Dilleri” altından izleyebilirsin."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không thể nhận diện ngôn ngữ âm thanh. Vui lòng chọn thủ công."
+            "value": "Hệ thống tải ngôn ngữ dịch trong nền. Mạng chậm có thể mất vài phút; cài xong sẽ tự động bắt đầu tạo phụ đề. Xem tiến trình tại “Cài đặt Hệ thống > Cài đặt chung > Ngôn ngữ & Vùng > Ngôn ngữ dịch”."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有识别出音频语言，请在菜单里手动选择。"
+            "value": "翻译语言包由系统在后台下载，网速慢时可能需要几分钟，装好后自动开始。可在「系统设置 > 通用 > 语言与地区 > 翻译语言」查看进度。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法辨識音訊語言，請手動選擇。"
+            "value": "翻譯語言包由系統在背景下載，網速慢時可能需要幾分鐘，裝好後會自動開始。可在「系統設定 > 一般 > 語言與地區 > 翻譯語言」查看進度。"
+          }
+        }
+      }
+    },
+    "captions.error.downloadHostMissing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Komponente für den Übersetzungsdownload fehlt. Bitte installiere Khua neu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The translation download component is missing. Please reinstall Khua."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta el componente de descarga de traducción. Reinstala Khua."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le composant de téléchargement des traductions est manquant. Réinstallez Khua."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komponen pengunduh terjemahan tidak ditemukan. Pasang ulang Khua."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manca il componente per il download delle traduzioni. Reinstalla Khua."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻訳ダウンロード用のコンポーネントが見つかりません。Khuaを再インストールしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "번역 다운로드 구성 요소가 없습니다. Khua를 다시 설치하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het onderdeel voor het downloaden van vertalingen ontbreekt. Installeer Khua opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak składnika pobierania tłumaczeń. Zainstaluj Khua ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O componente de download de traduções está ausente. Reinstale o Khua."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсутствует компонент загрузки переводов. Переустановите Khua."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่พบส่วนประกอบสำหรับดาวน์โหลดการแปล โปรดติดตั้ง Khua ใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri indirme bileşeni eksik. Lütfen Khua uygulamasını yeniden yükle."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiếu thành phần tải bản dịch. Hãy cài lại Khua."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译下载组件缺失，请重新安装 Khua。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯下載元件缺失，請重新安裝 Khua。"
+          }
+        }
+      }
+    },
+    "captions.error.mediaDamaged": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Videodaten sind beschädigt oder in einem nicht unterstützten Format und können nicht gelesen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video data is damaged or in an unsupported format and can’t be read."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los datos del vídeo están dañados o en un formato no compatible y no se pueden leer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les données vidéo sont endommagées ou dans un format non pris en charge et ne peuvent pas être lues."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data video rusak atau formatnya tidak didukung sehingga tidak dapat dibaca."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I dati del video sono danneggiati o in un formato non supportato e non possono essere letti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオのデータが破損しているか、対応していない形式のため読み込めません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오 데이터가 손상되었거나 지원되지 않는 형식이어서 읽을 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De videogegevens zijn beschadigd of hebben een niet-ondersteunde indeling en kunnen niet worden gelezen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dane wideo są uszkodzone lub mają nieobsługiwany format i nie można ich odczytać."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os dados do vídeo estão danificados ou em um formato incompatível e não podem ser lidos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные видео повреждены или имеют неподдерживаемый формат и не могут быть прочитаны."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลวิดีโอเสียหายหรืออยู่ในรูปแบบที่ไม่รองรับ จึงอ่านไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video verileri bozuk ya da desteklenmeyen bir biçimde, bu yüzden okunamıyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dữ liệu video bị hỏng hoặc ở định dạng không được hỗ trợ nên không đọc được."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频数据损坏或格式不受支持，无法读取。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片資料損壞或格式不受支援，無法讀取。"
+          }
+        }
+      }
+    },
+    "captions.error.mediaMissing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Videodatei wurde nicht gefunden. Sie wurde vielleicht bewegt, umbenannt oder gelöscht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video file can’t be found. It may have been moved, renamed or deleted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encuentra el archivo de vídeo. Puede que se haya movido, renombrado o eliminado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier vidéo est introuvable. Il a peut-être été déplacé, renommé ou supprimé."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File video tidak ditemukan. Mungkin sudah dipindahkan, diganti namanya, atau dihapus."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile trovare il file video. Potrebbe essere stato spostato, rinominato o eliminato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオファイルが見つかりません。移動、名前の変更、または削除された可能性があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오 파일을 찾을 수 없습니다. 이동, 이름 변경 또는 삭제되었을 수 있습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het videobestand is niet gevonden. Het is misschien verplaatst, hernoemd of verwijderd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można znaleźć pliku wideo. Być może został przeniesiony lub usunięty albo zmieniono jego nazwę."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo de vídeo não foi encontrado. Ele pode ter sido movido, renomeado ou apagado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видеофайл не найден. Возможно, он перемещён, переименован или удалён."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่พบไฟล์วิดีโอ อาจถูกย้าย เปลี่ยนชื่อ หรือลบไปแล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video dosyası bulunamadı. Taşınmış, adı değiştirilmiş ya da silinmiş olabilir."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tìm thấy tệp video. Có thể tệp đã bị di chuyển, đổi tên hoặc xóa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到视频文件，它可能已被移动、改名或删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到影片檔案，它可能已被移動、重新命名或刪除。"
+          }
+        }
+      }
+    },
+    "captions.error.mediaNoPermission": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua hat keine Berechtigung, dieses Video zu lesen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua doesn’t have permission to read this video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua no tiene permiso para leer este vídeo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua n’a pas l’autorisation de lire cette vidéo."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua tidak memiliki izin untuk membaca video ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua non ha il permesso di leggere questo video."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このビデオを読み込む権限がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 비디오를 읽을 권한이 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua heeft geen toestemming om deze video te lezen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua nie ma uprawnień do odczytu tego wideo."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Khua não tem permissão para ler este vídeo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У Khua нет разрешения на чтение этого видео."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua ไม่มีสิทธิ์อ่านวิดีโอนี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua uygulamasının bu videoyu okuma izni yok."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khua không có quyền đọc video này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有读取这个视频的权限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有讀取這部影片的權限。"
+          }
+        }
+      }
+    },
+    "captions.error.mediaUnreachable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Video konnte nicht gelesen werden, weil sein Volume oder Netzwerkort nicht erreichbar ist. Prüfe die Verbindung und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video couldn’t be read because its disk or network location is unavailable. Make sure it’s connected, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el vídeo porque su disco o ubicación de red no está disponible. Comprueba que esté conectado y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vidéo n’a pas pu être lue, car son disque ou son emplacement réseau est indisponible. Vérifiez qu’il est connecté, puis réessayez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video tidak dapat dibaca karena disk atau lokasi jaringannya tidak tersedia. Pastikan sudah terhubung, lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile leggere il video perché il disco o la posizione di rete non è disponibile. Verifica che sia collegato e riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオを読み込めませんでした。ディスクまたはネットワーク上の場所にアクセスできません。接続を確認してからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "디스크나 네트워크 위치에 접근할 수 없어 비디오를 읽지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De video kon niet worden gelezen omdat de schijf of netwerklocatie niet beschikbaar is. Controleer of die verbonden is en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się odczytać wideo, ponieważ jego dysk lub lokalizacja sieciowa jest niedostępna. Sprawdź połączenie i spróbuj ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler o vídeo porque o disco ou o local de rede não está disponível. Verifique se está conectado e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать видео: его диск или сетевое расположение недоступно. Проверьте подключение и повторите попытку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อ่านวิดีโอไม่ได้เพราะดิสก์หรือตำแหน่งเครือข่ายของวิดีโอไม่พร้อมใช้งาน โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videonun bulunduğu disk ya da ağ konumuna erişilemediği için video okunamadı. Bağlı olduğundan emin olup yeniden dene."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được video vì ổ đĩa hoặc vị trí mạng chứa nó không truy cập được. Hãy kiểm tra kết nối rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取视频失败：所在的磁盘或网络位置无法访问。请确认已连接后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取影片失敗：所在的磁碟或網路位置無法存取。請確認已連線後再試。"
+          }
+        }
+      }
+    },
+    "captions.error.network": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wegen eines Netzwerkfehlers konnte das benötigte Modell nicht geladen werden. Prüfe die Verbindung und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A network error prevented the required model from downloading. Check your connection, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un error de red impidió descargar el modelo necesario. Comprueba la conexión y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une erreur réseau a empêché le téléchargement du modèle nécessaire. Vérifiez la connexion, puis réessayez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kesalahan jaringan membuat model yang diperlukan gagal diunduh. Periksa koneksi, lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un errore di rete ha impedito il download del modello necessario. Controlla la connessione e riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワークエラーのため、必要なモデルをダウンロードできませんでした。接続を確認してからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "네트워크 오류로 필요한 모델을 다운로드하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Door een netwerkfout kon het benodigde model niet worden gedownload. Controleer de verbinding en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Błąd sieci uniemożliwił pobranie potrzebnego modelu. Sprawdź połączenie i spróbuj ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um erro de rede impediu o download do modelo necessário. Verifique a conexão e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из-за ошибки сети не удалось загрузить нужную модель. Проверьте подключение и повторите попытку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อผิดพลาดของเครือข่ายทำให้ดาวน์โหลดโมเดลที่จำเป็นไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir ağ hatası gerekli modelin indirilmesini engelledi. Bağlantını kontrol edip yeniden dene."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lỗi mạng khiến mô hình cần thiết không tải xuống được. Hãy kiểm tra kết nối rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络连接失败，所需的模型没有下载成功。请检查网络后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網路連線失敗，所需的模型未能下載。請檢查網路後再試。"
+          }
+        }
+      }
+    },
+    "captions.error.noAudioTrack": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Video hat keine nutzbare Tonspur, daher können keine Untertitel aus der Sprache erzeugt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video has no usable audio track, so subtitles can’t be generated from speech."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este vídeo no tiene una pista de audio utilizable, así que no se pueden generar subtítulos a partir de la voz."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette vidéo n’a pas de piste audio exploitable : impossible de générer des sous-titres à partir de la parole."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video ini tidak memiliki trek audio yang dapat digunakan, jadi subtitle tidak dapat dibuat dari ucapan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo video non ha una traccia audio utilizzabile, quindi non è possibile generare sottotitoli dal parlato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このビデオには使用できるオーディオトラックがないため、音声から字幕を生成できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 비디오에는 사용할 수 있는 오디오 트랙이 없어 음성으로 자막을 생성할 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze video heeft geen bruikbaar audiospoor, dus er kunnen geen ondertitels uit spraak worden gegenereerd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To wideo nie ma użytecznej ścieżki dźwiękowej, więc nie można wygenerować napisów z mowy."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este vídeo não tem uma faixa de áudio utilizável, então não é possível gerar legendas a partir da fala."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом видео нет пригодной звуковой дорожки, поэтому создать субтитры по речи нельзя."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วิดีโอนี้ไม่มีแทร็กเสียงที่ใช้ได้ จึงสร้างคำบรรยายจากเสียงพูดไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu videoda kullanılabilir bir ses parçası yok, bu yüzden konuşmadan altyazı oluşturulamaz."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video này không có rãnh âm thanh dùng được nên không thể tạo phụ đề từ giọng nói."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个视频没有可用的音轨，无法用语音生成字幕。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這部影片沒有可用的音軌，無法用語音產生字幕。"
           }
         }
       }
@@ -3499,6 +4347,748 @@
         }
       }
     },
+    "captions.error.serviceUnresponsive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Spracherkennungs- oder Übersetzungsdienst des Systems reagiert nicht. Versuche es später erneut; tritt das wiederholt auf, starte den Mac neu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system speech recognition or translation service isn’t responding. Try again later; if it keeps happening, restart your Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio de reconocimiento de voz o de traducción del sistema no responde. Inténtalo más tarde; si vuelve a ocurrir, reinicia el Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service de reconnaissance vocale ou de traduction du système ne répond pas. Réessayez plus tard ; si cela se reproduit, redémarrez le Mac."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layanan pengenalan ucapan atau terjemahan sistem tidak merespons. Coba lagi nanti; jika terus terjadi, mulai ulang Mac."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il servizio di riconoscimento vocale o di traduzione del sistema non risponde. Riprova più tardi; se succede di nuovo, riavvia il Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムの音声認識または翻訳サービスが応答しません。しばらくしてからやり直してください。繰り返し起きる場合は Mac を再起動してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 음성 인식 또는 번역 서비스가 응답하지 않습니다. 나중에 다시 시도하세요. 계속 발생하면 Mac을 재시동하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De spraakherkennings- of vertaaldienst van het systeem reageert niet. Probeer het later opnieuw; gebeurt dit vaker, herstart dan de Mac."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemowa usługa rozpoznawania mowy lub tłumaczenia nie odpowiada. Spróbuj ponownie później; jeśli to się powtarza, uruchom Maca ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O serviço de reconhecimento de voz ou de tradução do sistema não está respondendo. Tente novamente mais tarde; se continuar, reinicie o Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Системная служба распознавания речи или перевода не отвечает. Повторите попытку позже; если это повторяется, перезагрузите Mac."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บริการรู้จำเสียงพูดหรือบริการแปลของระบบไม่ตอบสนอง โปรดลองอีกครั้งภายหลัง หากยังเกิดซ้ำ ให้รีสตาร์ท Mac"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistemin konuşma tanıma ya da çeviri hizmeti yanıt vermiyor. Daha sonra yeniden dene; tekrar ederse Mac’i yeniden başlat."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dịch vụ nhận dạng giọng nói hoặc dịch của hệ thống không phản hồi. Hãy thử lại sau; nếu vẫn lặp lại, hãy khởi động lại máy Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统的语音识别或翻译服务没有响应。请稍后重试；如果反复出现，可以重启 Mac。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統的語音辨識或翻譯服務沒有回應。請稍後再試；如果反覆出現，可以重新啟動 Mac。"
+          }
+        }
+      }
+    },
+    "captions.error.sourceGrowing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Video wird noch geladen oder geschrieben. Damit keine lückenhaften Untertitel gespeichert werden, wurde nichts geschrieben. Erzeuge sie erneut, sobald der Download abgeschlossen ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video is still being downloaded or written. To avoid saving partial subtitles, nothing was written. Generate again once the download finishes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El vídeo todavía se está descargando o escribiendo. Para no guardar subtítulos parciales, no se ha escrito nada. Vuelve a generarlos cuando termine la descarga."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vidéo est encore en cours de téléchargement ou d’écriture. Pour ne pas enregistrer des sous-titres partiels, rien n’a été écrit. Relancez la génération une fois le téléchargement terminé."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video masih diunduh atau ditulis. Agar subtitle yang terpotong tidak tersimpan, tidak ada yang ditulis. Buat ulang setelah unduhan selesai."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il video è ancora in fase di download o scrittura. Per non salvare sottotitoli parziali non è stato scritto nulla. Generali di nuovo al termine del download."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオはまだダウンロードまたは書き込み中です。不完全な字幕を保存しないよう、ファイルは書き込みませんでした。ダウンロードが終わってから生成し直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오를 아직 다운로드하거나 쓰는 중입니다. 불완전한 자막이 저장되지 않도록 파일을 쓰지 않았습니다. 다운로드가 끝나면 다시 생성하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De video wordt nog gedownload of geschreven. Om geen onvolledige ondertitels te bewaren, is er niets geschreven. Genereer ze opnieuw zodra de download klaar is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wideo jest jeszcze pobierane lub zapisywane. Aby nie zapisać niepełnych napisów, nic nie zostało zapisane. Wygeneruj je ponownie po zakończeniu pobierania."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O vídeo ainda está sendo baixado ou gravado. Para não salvar legendas parciais, nada foi gravado. Gere novamente quando o download terminar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видео ещё загружается или записывается. Чтобы не сохранить неполные субтитры, ничего не записано. Создайте их заново после завершения загрузки."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วิดีโอยังอยู่ระหว่างดาวน์โหลดหรือเขียนไฟล์ เพื่อไม่ให้บันทึกคำบรรยายที่ไม่ครบ จึงไม่ได้เขียนไฟล์ โปรดสร้างใหม่เมื่อดาวน์โหลดเสร็จแล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video hâlâ indiriliyor ya da yazılıyor. Yarım altyazı kaydedilmemesi için hiçbir şey yazılmadı. İndirme bittiğinde yeniden oluştur."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video vẫn đang được tải xuống hoặc ghi. Để không lưu phụ đề bị thiếu, chưa có gì được ghi. Hãy tạo lại khi tải xong."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频还在下载或写入中。为避免保存残缺的字幕，没有写入文件；下载完成后请重新生成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片仍在下載或寫入中。為避免儲存殘缺的字幕，沒有寫入檔案；下載完成後請重新產生。"
+          }
+        }
+      }
+    },
+    "captions.error.sourceIncomplete": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Videodatei ist unvollständig (das Ende fehlt) und wurde vielleicht noch nicht fertig geladen. Damit keine lückenhaften Untertitel gespeichert werden, wurde nichts geschrieben. Erzeuge sie erneut, sobald die Datei vollständig ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The video file is incomplete (its end is missing) and may not have finished downloading. To avoid saving partial subtitles, nothing was written. Generate again once the file is complete."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo de vídeo está incompleto (falta el final) y puede que aún no se haya terminado de descargar. Para no guardar subtítulos parciales, no se ha escrito nada. Vuelve a generarlos cuando el archivo esté completo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier vidéo est incomplet (la fin manque) et n’a peut-être pas fini d’être téléchargé. Pour ne pas enregistrer des sous-titres partiels, rien n’a été écrit. Relancez la génération une fois le fichier complet."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File video tidak lengkap (bagian akhirnya hilang) dan mungkin belum selesai diunduh. Agar subtitle yang terpotong tidak tersimpan, tidak ada yang ditulis. Buat ulang setelah file lengkap."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il file video è incompleto (manca la parte finale) e forse non ha finito di scaricarsi. Per non salvare sottotitoli parziali non è stato scritto nulla. Generali di nuovo quando il file sarà completo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビデオファイルが不完全です（末尾が欠けています）。ダウンロードが終わっていない可能性があります。不完全な字幕を保存しないよう、ファイルは書き込みませんでした。ファイルがそろってから生成し直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비디오 파일이 불완전합니다(끝부분이 없음). 다운로드가 끝나지 않았을 수 있습니다. 불완전한 자막이 저장되지 않도록 파일을 쓰지 않았습니다. 파일이 완성되면 다시 생성하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het videobestand is onvolledig (het einde ontbreekt) en is misschien nog niet volledig gedownload. Om geen onvolledige ondertitels te bewaren, is er niets geschreven. Genereer ze opnieuw zodra het bestand compleet is."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plik wideo jest niekompletny (brakuje końca) i mógł jeszcze nie zostać w pełni pobrany. Aby nie zapisać niepełnych napisów, nic nie zostało zapisane. Wygeneruj je ponownie, gdy plik będzie kompletny."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo de vídeo está incompleto (falta o final) e talvez não tenha terminado de baixar. Para não salvar legendas parciais, nada foi gravado. Gere novamente quando o arquivo estiver completo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видеофайл неполный (нет окончания) и, возможно, ещё не загружен до конца. Чтобы не сохранить неполные субтитры, ничего не записано. Создайте их заново, когда файл будет полным."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไฟล์วิดีโอไม่สมบูรณ์ (ส่วนท้ายหายไป) อาจยังดาวน์โหลดไม่เสร็จ เพื่อไม่ให้บันทึกคำบรรยายที่ไม่ครบ จึงไม่ได้เขียนไฟล์ โปรดสร้างใหม่เมื่อไฟล์สมบูรณ์แล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video dosyası eksik (sonu yok) ve indirmesi bitmemiş olabilir. Yarım altyazı kaydedilmemesi için hiçbir şey yazılmadı. Dosya tamamlandığında yeniden oluştur."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp video chưa đầy đủ (thiếu phần cuối), có thể chưa tải xong. Để không lưu phụ đề bị thiếu, chưa có gì được ghi. Hãy tạo lại khi tệp đã đầy đủ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频文件不完整（结尾缺失），可能尚未下载完成。为避免保存残缺的字幕，没有写入文件；文件完整后请重新生成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影片檔案不完整（結尾缺失），可能尚未下載完成。為避免儲存殘缺的字幕，沒有寫入檔案；檔案完整後請重新產生。"
+          }
+        }
+      }
+    },
+    "captions.error.speechAudioFormat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ton konnte nicht in das für die Spracherkennung benötigte Format umgewandelt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The audio could not be converted to the format speech recognition requires."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo convertir el audio al formato que requiere el reconocimiento de voz."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de convertir l’audio au format requis par la reconnaissance vocale."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio tidak dapat dikonversi ke format yang dibutuhkan pengenalan ucapan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile convertire l’audio nel formato richiesto dal riconoscimento vocale."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声を音声認識に必要な形式に変換できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오디오를 음성 인식에 필요한 형식으로 변환할 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audio kon niet worden omgezet naar de indeling die spraakherkenning vereist."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się przekonwertować dźwięku do formatu wymaganego przez rozpoznawanie mowy."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível converter o áudio para o formato exigido pelo reconhecimento de voz."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось преобразовать звук в формат, необходимый для распознавания речи."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่สามารถแปลงเสียงเป็นรูปแบบที่การรู้จำเสียงพูดต้องการได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses, konuşma tanımanın gerektirdiği biçime dönüştürülemedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể chuyển âm thanh sang định dạng mà nhận dạng giọng nói yêu cầu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音频无法转换为语音识别所需的格式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音訊無法轉換為語音辨識所需的格式。"
+          }
+        }
+      }
+    },
+    "captions.error.speechModelUnavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Spracherkennungsmodell konnte nicht installiert werden. Prüfe die Netzwerkverbindung und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speech model could not be installed. Check your network connection and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo instalar el modelo de voz. Comprueba la conexión de red y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le modèle vocal n’a pas pu être installé. Vérifiez la connexion réseau et réessayez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model ucapan tidak dapat dipasang. Periksa koneksi jaringan lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile installare il modello vocale. Controlla la connessione di rete e riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声モデルをインストールできませんでした。ネットワーク接続を確認してからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 모델을 설치하지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het spraakmodel kon niet worden geïnstalleerd. Controleer de netwerkverbinding en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zainstalować modelu mowy. Sprawdź połączenie sieciowe i spróbuj ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível instalar o modelo de voz. Verifique a conexão de rede e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось установить модель распознавания речи. Проверьте подключение к сети и повторите попытку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ติดตั้งโมเดลเสียงพูดไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่อเครือข่ายแล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konuşma modeli yüklenemedi. Ağ bağlantını kontrol edip yeniden dene."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không cài được mô hình giọng nói. Hãy kiểm tra kết nối mạng rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音模型未能安装，请检查网络后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音模型無法安裝，請檢查網路後再試。"
+          }
+        }
+      }
+    },
+    "captions.error.speechService": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Spracherkennung hat einen Fehler gemeldet (%@). Versuche es später erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The speech recognition service reported an error (%@). Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio de reconocimiento de voz ha informado de un error (%@). Inténtalo más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service de reconnaissance vocale a signalé une erreur (%@). Réessayez plus tard."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layanan pengenalan ucapan melaporkan kesalahan (%@). Coba lagi nanti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il servizio di riconoscimento vocale ha segnalato un errore (%@). Riprova più tardi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声認識サービスでエラーが発生しました（%@）。しばらくしてからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 인식 서비스에서 오류가 발생했습니다(%@). 나중에 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De spraakherkenningsdienst meldde een fout (%@). Probeer het later opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usługa rozpoznawania mowy zgłosiła błąd (%@). Spróbuj ponownie później."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O serviço de reconhecimento de voz informou um erro (%@). Tente novamente mais tarde."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служба распознавания речи сообщила об ошибке (%@). Повторите попытку позже."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บริการรู้จำเสียงพูดรายงานข้อผิดพลาด (%@) โปรดลองอีกครั้งภายหลัง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konuşma tanıma hizmeti bir hata bildirdi (%@). Daha sonra yeniden dene."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dịch vụ nhận dạng giọng nói báo lỗi (%@). Hãy thử lại sau."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别服务出错（%@）。请稍后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音辨識服務發生錯誤（%@）。請稍後再試。"
+          }
+        }
+      }
+    },
+    "captions.error.speechUnsupported": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Spracherkennung auf diesem Mac unterstützt diese Sprache nicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition on this Mac does not support this language."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reconocimiento de voz de este Mac no admite este idioma."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reconnaissance vocale de ce Mac ne prend pas en charge cette langue."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pengenalan ucapan di Mac ini tidak mendukung bahasa tersebut."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il riconoscimento vocale di questo Mac non supporta questa lingua."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacの音声認識はこの言語に対応していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 음성 인식은 이 언어를 지원하지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spraakherkenning op deze Mac ondersteunt deze taal niet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozpoznawanie mowy na tym Macu nie obsługuje tego języka."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O reconhecimento de voz deste Mac não oferece suporte a este idioma."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распознавание речи на этом Mac не поддерживает этот язык."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การรู้จำเสียงพูดบน Mac เครื่องนี้ไม่รองรับภาษานี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’teki konuşma tanıma bu dili desteklemiyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận dạng giọng nói trên máy Mac này không hỗ trợ ngôn ngữ này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Mac 的语音识别不支持该语言。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Mac 的語音辨識不支援該語言。"
+          }
+        }
+      }
+    },
     "captions.error.translationIncomplete": {
       "localizations": {
         "de": {
@@ -3601,6 +5191,324 @@
           "stringUnit": {
             "state": "translated",
             "value": "翻譯服務傳回的結果不完整，請重試。"
+          }
+        }
+      }
+    },
+    "captions.error.translationNotInstalled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Übersetzungssprachen sind nicht installiert. Lade sie unter „Systemeinstellungen > Allgemein > Sprache & Region > Übersetzungssprachen“ und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The translation languages are not installed. Download them in System Settings > General > Language & Region > Translation Languages, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los idiomas de traducción no están instalados. Descárgalos en «Ajustes del Sistema > General > Idioma y región > Idiomas de traducción» y vuelve a intentarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les langues de traduction ne sont pas installées. Téléchargez-les dans « Réglages Système > Général > Langue et région > Langues de traduction », puis réessayez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bahasa terjemahan belum terpasang. Unduh di “Pengaturan Sistem > Umum > Bahasa & Wilayah > Bahasa Terjemahan”, lalu coba lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le lingue di traduzione non sono installate. Scaricale in “Impostazioni di Sistema > Generali > Lingua e Regione > Lingue di traduzione” e riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻訳言語がインストールされていません。「システム設定 > 一般 > 言語と地域 > 翻訳言語」でダウンロードしてからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "번역 언어가 설치되어 있지 않습니다. ‘시스템 설정 > 일반 > 언어 및 지역 > 번역 언어’에서 다운로드한 뒤 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vertaaltalen zijn niet geïnstalleerd. Download ze via ‘Systeeminstellingen > Algemeen > Taal en regio > Vertaaltalen’ en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Języki tłumaczenia nie są zainstalowane. Pobierz je w „Ustawienia systemowe > Ogólne > Język i region > Języki tłumaczenia” i spróbuj ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os idiomas de tradução não estão instalados. Baixe-os em “Ajustes do Sistema > Geral > Idioma e Região > Idiomas de Tradução” e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языки перевода не установлены. Загрузите их в «Системные настройки > Основные > Язык и регион > Языки перевода» и повторите попытку."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยังไม่ได้ติดตั้งภาษาสำหรับการแปล โปรดดาวน์โหลดที่ “การตั้งค่าระบบ > ทั่วไป > ภาษาและภูมิภาค > ภาษาสำหรับการแปล” แล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri dilleri yüklü değil. “Sistem Ayarları > Genel > Dil ve Bölge > Çeviri Dilleri” altından indirip yeniden dene."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa cài ngôn ngữ dịch. Hãy tải trong “Cài đặt Hệ thống > Cài đặt chung > Ngôn ngữ & Vùng > Ngôn ngữ dịch” rồi thử lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译语言包尚未安装。请在「系统设置 > 通用 > 语言与地区 > 翻译语言」中下载后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯語言包尚未安裝。請在「系統設定 > 一般 > 語言與地區 > 翻譯語言」中下載後再試。"
+          }
+        }
+      }
+    },
+    "captions.error.translationPairUnsupported": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Sprachpaar wird von der Übersetzung nicht unterstützt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation does not support this language pair."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traducción no admite esta combinación de idiomas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traduction ne prend pas en charge cette paire de langues."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terjemahan tidak mendukung pasangan bahasa ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traduzione non supporta questa coppia di lingue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この言語の組み合わせは翻訳に対応していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "번역이 이 언어 조합을 지원하지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertalen ondersteunt deze taalcombinatie niet."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tłumaczenie nie obsługuje tej pary języków."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tradução não oferece suporte a este par de idiomas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перевод не поддерживает эту пару языков."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การแปลไม่รองรับคู่ภาษานี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri bu dil çiftini desteklemiyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dịch không hỗ trợ cặp ngôn ngữ này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译不支持该语言对。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯不支援此語言組合。"
+          }
+        }
+      }
+    },
+    "captions.error.translationService": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Übersetzungsdienst hat einen Fehler gemeldet (%@). Versuche es später erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The translation service reported an error (%@). Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio de traducción ha informado de un error (%@). Inténtalo más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service de traduction a signalé une erreur (%@). Réessayez plus tard."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layanan terjemahan melaporkan kesalahan (%@). Coba lagi nanti."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il servizio di traduzione ha segnalato un errore (%@). Riprova più tardi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻訳サービスでエラーが発生しました（%@）。しばらくしてからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "번역 서비스에서 오류가 발생했습니다(%@). 나중에 다시 시도하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De vertaaldienst meldde een fout (%@). Probeer het later opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usługa tłumaczenia zgłosiła błąd (%@). Spróbuj ponownie później."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O serviço de tradução informou um erro (%@). Tente novamente mais tarde."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служба перевода сообщила об ошибке (%@). Повторите попытку позже."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บริการแปลรายงานข้อผิดพลาด (%@) โปรดลองอีกครั้งภายหลัง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri hizmeti bir hata bildirdi (%@). Daha sonra yeniden dene."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dịch vụ dịch báo lỗi (%@). Hãy thử lại sau."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译服务出错（%@）。请稍后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯服務發生錯誤（%@）。請稍後再試。"
           }
         }
       }
@@ -3813,6 +5721,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "這台 Mac 沒有可用的語音辨識或翻譯模型。"
+          }
+        }
+      }
+    },
+    "captions.error.unknownDuration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Länge dieses Videos lässt sich nicht bestimmen, daher können keine Untertitel erzeugt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The length of this video can’t be determined, so subtitles can’t be generated."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede determinar la duración de este vídeo, así que no se pueden generar subtítulos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La durée de cette vidéo ne peut pas être déterminée : impossible de générer des sous-titres."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durasi video ini tidak dapat ditentukan, jadi subtitle tidak dapat dibuat."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile determinare la durata di questo video, quindi non è possibile generare sottotitoli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このビデオの長さを特定できないため、字幕を生成できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 비디오의 길이를 알 수 없어 자막을 생성할 수 없습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De lengte van deze video kan niet worden bepaald, dus er kunnen geen ondertitels worden gegenereerd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie można ustalić długości tego wideo, więc nie można wygenerować napisów."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível determinar a duração deste vídeo, então não é possível gerar legendas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся определить длительность этого видео, поэтому создать субтитры нельзя."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่สามารถระบุความยาวของวิดีโอนี้ได้ จึงสร้างคำบรรยายไม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu videonun süresi belirlenemediği için altyazı oluşturulamıyor."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không xác định được thời lượng của video này nên không thể tạo phụ đề."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确定这个视频的时长，不能生成字幕。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確定這部影片的長度，不能產生字幕。"
           }
         }
       }
@@ -4241,108 +6255,108 @@
         }
       }
     },
-    "captions.language.auto": {
+    "captions.language.choose": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch erkennen"
+            "value": "Audiosprache wählen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detect automatically"
+            "value": "Choose audio language"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detectar automáticamente"
+            "value": "Elige el idioma del audio"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Détecter automatiquement"
+            "value": "Choisir la langue audio"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deteksi otomatis"
+            "value": "Pilih bahasa audio"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rileva automaticamente"
+            "value": "Scegli la lingua dell’audio"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動検出"
+            "value": "音声の言語を選択"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동 감지"
+            "value": "오디오 언어 선택"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detecteer automatisch"
+            "value": "Kies de audiotaal"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wykryj automatycznie"
+            "value": "Wybierz język audio"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detectar automaticamente"
+            "value": "Escolha o idioma do áudio"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Определять автоматически"
+            "value": "Выберите язык аудио"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ตรวจหาอัตโนมัติ"
+            "value": "เลือกภาษาของเสียง"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otomatik algıla"
+            "value": "Ses dilini seçin"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tự động nhận diện"
+            "value": "Chọn ngôn ngữ âm thanh"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动检测"
+            "value": "请选择音频语言"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "自動偵測"
+            "value": "請選擇音訊語言"
           }
         }
       }
@@ -7951,214 +9965,108 @@
         }
       }
     },
-    "captions.status.detecting": {
+    "captions.status.awaitingTranslationPack": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audiosprache wird erkannt…"
+            "value": "Warten, bis das System die Übersetzungssprachen geladen hat …"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detecting audio language…"
+            "value": "Waiting for the system to download translation languages…"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detectando el idioma del audio…"
+            "value": "Esperando a que el sistema descargue los idiomas de traducción…"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Détection de la langue de l’audio…"
+            "value": "En attente du téléchargement des langues de traduction par le système…"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mendeteksi bahasa audio…"
+            "value": "Menunggu sistem mengunduh bahasa terjemahan…"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rilevamento della lingua dell’audio…"
+            "value": "In attesa che il sistema scarichi le lingue di traduzione…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声の言語を検出中…"
+            "value": "システムが翻訳言語をダウンロードするのを待っています…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오디오 언어 감지 중…"
+            "value": "시스템이 번역 언어를 다운로드하기를 기다리는 중…"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audiotaal detecteren…"
+            "value": "Wachten tot het systeem de vertaaltalen heeft gedownload…"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wykrywanie języka dźwięku…"
+            "value": "Oczekiwanie, aż system pobierze języki tłumaczenia…"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detectando o idioma do áudio…"
+            "value": "Aguardando o sistema baixar os idiomas de tradução…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Определение языка аудио…"
+            "value": "Ожидание, пока система загрузит языки перевода…"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "กำลังตรวจหาภาษาของเสียง…"
+            "value": "กำลังรอให้ระบบดาวน์โหลดภาษาสำหรับการแปล…"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sesin dili algılanıyor…"
+            "value": "Sistemin çeviri dillerini indirmesi bekleniyor…"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đang nhận diện ngôn ngữ âm thanh…"
+            "value": "Đang chờ hệ thống tải ngôn ngữ dịch…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "识别音频语言…"
+            "value": "等待系统下载翻译语言包…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在辨識音訊語言…"
-          }
-        }
-      }
-    },
-    "captions.status.detectingSample": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprache dieses Audioausschnitts wird erkannt… %d%%"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detecting the language of this audio sample… %d%%"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detectando el idioma de este fragmento de audio… %d%%"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Détection de la langue de cet extrait audio… %d%%"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mendeteksi bahasa sampel audio ini… %d%%"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rilevamento della lingua di questo campione audio… %d%%"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "現在の音声サンプルの言語を検出中… %d%%"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "현재 오디오 샘플의 언어 감지 중… %d%%"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De taal van dit audiofragment detecteren… %d%%"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wykrywanie języka tego fragmentu dźwięku… %d%%"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detectando o idioma deste trecho de áudio… %d%%"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Определение языка этого аудиофрагмента… %d%%"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "กำลังตรวจหาภาษาของตัวอย่างเสียงนี้… %d%%"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu ses örneğinin dili algılanıyor… %d%%"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đang nhận diện ngôn ngữ của đoạn âm thanh này… %d%%"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "识别当前音频片段的语言… %d%%"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在辨識目前音訊片段的語言… %d%%"
+            "value": "等待系統下載翻譯語言包…"
           }
         }
       }
@@ -8269,6 +10177,112 @@
         }
       }
     },
+    "captions.status.doneTranscribedOnly": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel gespeichert: %1$@. Das Audio wurde als %2$@ behandelt – dieselbe Sprache wie das Übersetzungsziel –, daher wurde nur transkribiert, nicht übersetzt. Ist das Audio in einer anderen Sprache, wähle die Audiosprache manuell aus und erstelle die Untertitel erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitles saved: %1$@. The audio was treated as %2$@, the same as the translation target, so it was transcribed without translation. If the audio is in another language, choose the audio language manually and generate again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítulos guardados: %1$@. El audio se trató como %2$@, el mismo idioma que el destino de la traducción, así que solo se transcribió, sin traducir. Si el audio está en otro idioma, elige el idioma del audio manualmente y vuelve a generarlos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sous-titres enregistrés : %1$@. Langue audio utilisée : %2$@, identique à la langue de traduction cible. L’audio a donc été transcrit sans traduction. Si l’audio est dans une autre langue, choisissez manuellement la langue audio et relancez la génération."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitle disimpan: %1$@. Audio diproses sebagai %2$@, sama dengan bahasa tujuan terjemahan, jadi hanya ditranskripsikan tanpa diterjemahkan. Jika audio dalam bahasa lain, pilih bahasa audio secara manual lalu buat ulang."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sottotitoli salvati: %1$@. L’audio è stato trattato come %2$@, la stessa lingua della traduzione, quindi è stato solo trascritto, senza traduzione. Se l’audio è in un’altra lingua, scegli manualmente la lingua dell’audio e genera di nuovo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕を保存しました：%1$@。音声は%2$@として処理され、翻訳先と同じため、文字起こしのみ行い翻訳はしていません。音声が別の言語の場合は、音声の言語を手動で選んで再生成してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자막을 저장했습니다: %1$@. 오디오를 %2$@(으)로 처리했으며 번역 대상과 같아서 번역 없이 받아쓰기만 했습니다. 오디오가 다른 언어라면 오디오 언어를 직접 선택한 뒤 다시 생성하세요."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ondertiteling opgeslagen: %1$@. De audio is behandeld als %2$@, dezelfde taal als het vertaaldoel, dus er is alleen getranscribeerd en niet vertaald. Is de audio in een andere taal, kies dan handmatig de audiotaal en genereer opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napisy zapisane: %1$@. Dźwięk potraktowano jako %2$@ – ten sam język co docelowy język tłumaczenia – więc wykonano tylko transkrypcję, bez tłumaczenia. Jeśli dźwięk jest w innym języku, wybierz ręcznie język audio i wygeneruj napisy ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legendas salvas: %1$@. O áudio foi tratado como %2$@, o mesmo idioma do destino da tradução, então foi apenas transcrito, sem tradução. Se o áudio estiver em outro idioma, escolha o idioma do áudio manualmente e gere novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Субтитры сохранены: %1$@. Аудио обработано как %2$@ — тот же язык, что и язык перевода, поэтому выполнена только расшифровка, без перевода. Если в аудио другой язык, выберите язык аудио вручную и создайте субтитры заново."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกคำบรรยายแล้ว: %1$@ เสียงถูกประมวลผลเป็น%2$@ ซึ่งตรงกับภาษาปลายทางของการแปล จึงถอดความอย่างเดียวโดยไม่แปล หากเสียงเป็นภาษาอื่น ให้เลือกภาษาของเสียงเองแล้วสร้างใหม่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altyazı kaydedildi: %1$@. Ses %2$@ olarak işlendi; çeviri hedefiyle aynı dil olduğu için yalnızca yazıya döküldü, çevrilmedi. Ses başka bir dildeyse ses dilini elle seçip yeniden oluşturun."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu phụ đề: %1$@. Âm thanh được xử lý là %2$@, trùng với ngôn ngữ đích của bản dịch, nên chỉ chép lời mà không dịch. Nếu âm thanh là ngôn ngữ khác, hãy tự chọn ngôn ngữ âm thanh rồi tạo lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已保存：%1$@。音频按%2$@处理，与翻译目标相同，所以只转录、没有翻译。如果音频其实是别的语言，请手动选择音频语言后重新生成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕已儲存：%1$@。音訊以%2$@處理，與翻譯目標相同，所以只轉錄、沒有翻譯。如果音訊其實是其他語言，請手動選擇音訊語言後重新產生。"
+          }
+        }
+      }
+    },
     "captions.status.downloading": {
       "localizations": {
         "de": {
@@ -8371,6 +10385,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在下載語音模型 %d%%"
+          }
+        }
+      }
+    },
+    "captions.status.downloadingTranslation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersetzungssprachen werden geladen …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading translation languages…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando idiomas de traducción…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargement des langues de traduction…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mengunduh bahasa terjemahan…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download delle lingue di traduzione…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻訳言語をダウンロード中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "번역 언어 다운로드 중…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertaaltalen downloaden…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pobieranie języków tłumaczenia…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixando idiomas de tradução…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка языков перевода…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังดาวน์โหลดภาษาสำหรับการแปล…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çeviri dilleri indiriliyor…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải ngôn ngữ dịch…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载翻译语言包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載翻譯語言包…"
           }
         }
       }
@@ -15477,6 +17597,112 @@
         }
       }
     },
+    "defaultPlayer.consent.notice": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS fragt für %d dieser Dateitypen einzeln nach. Lehnst du einen ab, werden die übrigen übersprungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS will ask you to confirm %d of these file types one by one. Declining any one skips the rest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS te pedirá confirmar %d de estos tipos de archivo, uno por uno. Si rechazas uno, se omitirán los demás."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS vous demandera de confirmer %d de ces types de fichiers un par un. Si vous en refusez un, les autres seront ignorés."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS akan meminta konfirmasi untuk %d jenis file ini satu per satu. Menolak salah satunya akan melewati sisanya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS ti chiederà di confermare %d di questi tipi di file uno alla volta. Se ne rifiuti uno, gli altri verranno saltati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS はこのうち %d 種類のファイルタイプについて 1 つずつ確認します。いずれかを拒否すると、残りは確認されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS가 이 중 %d개의 파일 유형을 하나씩 확인합니다. 하나라도 거부하면 나머지는 묻지 않습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS vraagt je %d van deze bestandstypen één voor één te bevestigen. Als je er één weigert, wordt de rest overgeslagen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS poprosi o potwierdzenie każdego z tych typów plików osobno (łącznie: %d). Odrzucenie jednego pomija pozostałe."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O macOS pedirá que você confirme %d destes tipos de arquivo, um por um. Se recusar um, os demais serão ignorados."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS попросит подтвердить каждый из этих типов файлов по отдельности (всего: %d). Если отклонить один, остальные будут пропущены."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS จะขอให้ยืนยันไฟล์ %d ประเภทนี้ทีละรายการ หากปฏิเสธรายการใด ระบบจะข้ามรายการที่เหลือ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS bu dosya türlerinden %d tanesini tek tek onaylamanızı isteyecek. Birini reddederseniz kalanlar atlanır."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS sẽ yêu cầu bạn xác nhận lần lượt %d loại tệp trong số này. Từ chối một loại sẽ bỏ qua các loại còn lại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 会逐一确认其中 %d 种文件类型；拒绝任意一种即不再询问其余类型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 會逐一確認其中 %d 種檔案類型；拒絕任何一種即不再詢問其餘類型。"
+          }
+        }
+      }
+    },
     "defaultPlayer.done.message": {
       "localizations": {
         "de": {
@@ -16639,6 +18865,112 @@
           "stringUnit": {
             "state": "translated",
             "value": "全選"
+          }
+        }
+      }
+    },
+    "defaultPlayer.stopped.message": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d Dateitypen sind jetzt mit dieser App verknüpft; die übrigen %2$d bleiben unverändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d file types are now associated with this app; the other %2$d are unchanged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d tipos de archivo se han asociado a esta app; los otros %2$d no se han modificado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d types de fichiers sont désormais associés à cette app ; les %2$d autres restent inchangés."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d jenis file kini dikaitkan dengan app ini; %2$d lainnya tidak diubah."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d tipi di file sono ora associati a questa app; gli altri %2$d restano invariati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d 種類のファイルタイプをこのAppに関連付けました。残りの %2$d 種類は変更されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d개의 파일 유형이 이 앱에 연결되었습니다. 나머지 %2$d개는 변경되지 않았습니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d bestandstypen zijn nu aan deze app gekoppeld; de overige %2$d zijn ongewijzigd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skojarzone z tą aplikacją typy plików: %1$d. Pozostałe (%2$d) bez zmian."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d tipos de arquivo agora estão associados a este app; os outros %2$d não foram alterados."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Типов файлов, связанных с этим приложением: %1$d. Остальные (%2$d) без изменений."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เชื่อมโยงไฟล์ %1$d ประเภทกับแอปนี้แล้ว อีก %2$d ประเภทยังคงเหมือนเดิม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$d dosya türü artık bu uygulamayla ilişkilendirildi; kalan %2$d tür değiştirilmedi."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã liên kết %1$d loại tệp với ứng dụng này; %2$d loại còn lại không thay đổi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将 %1$d 种文件类型关联到本 App，其余 %2$d 种保持不变。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已將 %1$d 種檔案類型與本 App 建立關聯，其餘 %2$d 種保持不變。"
           }
         }
       }

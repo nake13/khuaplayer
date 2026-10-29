@@ -8,9 +8,16 @@ import Translation
 // and normalize Chinese output to the requested writing system.
 @available(macOS 26.0, *)
 final class CaptionTranslator {
-    enum TranslatorError: Error {
+    enum TranslatorError: LocalizedError {
         case notInstalled
         case unsupported
+
+        var errorDescription: String? {
+            switch self {
+            case .notInstalled: return NSLocalizedString("captions.error.translationNotInstalled", comment: "")
+            case .unsupported: return NSLocalizedString("captions.error.translationPairUnsupported", comment: "")
+            }
+        }
     }
 
     let source: Locale.Language
@@ -31,12 +38,18 @@ final class CaptionTranslator {
         }
     }
 
-    static func supportedLanguages() async -> [Locale.Language] {
-        await LanguageAvailability().supportedLanguages
+    // The Translation service runs out of process; every call is bounded so a
+    // hung service surfaces as an error instead of an endless wait.
+    static func supportedLanguages() async throws -> [Locale.Language] {
+        try await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) {
+            await LanguageAvailability().supportedLanguages
+        }
     }
 
-    static func status(source: Locale.Language, target: Locale.Language) async -> LanguageAvailability.Status {
-        await LanguageAvailability().status(from: source, to: target)
+    static func status(source: Locale.Language, target: Locale.Language) async throws -> LanguageAvailability.Status {
+        try await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) {
+            CaptionUncheckedBox(await LanguageAvailability().status(from: source, to: target))
+        }.value
     }
 
     private func makeSession() -> TranslationSession {
@@ -51,50 +64,118 @@ final class CaptionTranslator {
     func prepare() async throws {
         try Task.checkCancellation()
         if session != nil { return }
-        let st = await Self.status(source: source, target: target)
+        let st = try await Self.status(source: source, target: target)
         try Task.checkCancellation()
         switch st {
         case .installed: break
         case .supported: throw TranslatorError.notInstalled
         default: throw TranslatorError.unsupported
         }
-        // The job owns this session; framework cancellation is the only concurrent operation.
-        nonisolated(unsafe) let s = makeSession()
-        try await withTaskCancellationHandler {
-            try Task.checkCancellation()
-            try await s.prepareTranslation()
-            try Task.checkCancellation()
-        } onCancel: {
-            s.cancel()
+        // The session is used only by this job; the only concurrent operation in the
+        // cancellation handler is the framework's own cancel().
+        // A transient failure (timeout, interrupted service, internal error) gets
+        // one more attempt with a brand-new session.
+        var attempt = 0
+        var s: TranslationSession
+        do {
+            while true {
+                nonisolated(unsafe) let candidate = makeSession()
+                do {
+                    try await CaptionServiceGuard.withTimeout(120) {
+                        try await withTaskCancellationHandler {
+                            try Task.checkCancellation()
+                            try await candidate.prepareTranslation()
+                            try Task.checkCancellation()
+                        } onCancel: {
+                            candidate.cancel()
+                        }
+                    }
+                    s = candidate
+                    break
+                } catch where attempt == 0 && !Task.isCancelled && Self.isRetryable(error) {
+                    candidate.cancel()
+                    attempt += 1
+                }
+            }
+        } catch TranslationError.notInstalled {
+            // The availability query said installed, yet the session cannot load the
+            // pack (interrupted install): name the fix instead of "Unable to Translate".
+            throw TranslatorError.notInstalled
         }
         session = s
     }
 
     /// Translate in input order, using batches of at most 200 sentences.
     func translate(_ texts: [String]) async throws -> [String] {
-        try await prepare()
-        guard let session else { throw TranslatorError.notInstalled }
-        nonisolated(unsafe) let cancellableSession = session
         var out: [String] = []
         out.reserveCapacity(texts.count)
         var i = 0
         while i < texts.count {
             try Task.checkCancellation()
             let end = min(texts.count, i + 200)
-            let reqs = texts[i..<end].enumerated().map {
-                TranslationSession.Request(sourceText: $0.element, clientIdentifier: "\($0.offset)")
-            }
-            let resps = try await withTaskCancellationHandler {
-                try Task.checkCancellation()
-                let result = try await session.translations(from: reqs)
-                try Task.checkCancellation()
-                return result
-            } onCancel: {
-                cancellableSession.cancel()
-            }
-            for r in resps { out.append(normalize(r.targetText)) }
+            let batch = Array(texts[i..<end])
+            out += try await translateBatchReliably(batch)
             i = end
         }
+        return out
+    }
+
+    /// One batch with a deadline. A timeout, an interrupted service connection or
+    /// an internal service error drops the session and retries once with a new one.
+    private func translateBatchReliably(_ batch: [String]) async throws -> [String] {
+        var retried = false
+        while true {
+            do {
+                return try await translateBatch(batch)
+            } catch where !retried && !Task.isCancelled && Self.isRetryable(error) {
+                retried = true
+                session?.cancel()
+                session = nil
+            }
+        }
+    }
+
+    private static func isRetryable(_ error: Error) -> Bool {
+        CaptionServiceGuard.isTransient(error) || error is CaptionTranslationUnserved || TranslationError.internalError ~= error
+    }
+
+    private func translateBatch(_ batch: [String]) async throws -> [String] {
+        try await prepare()
+        guard let session else { throw TranslatorError.notInstalled }
+        nonisolated(unsafe) let active = session
+        let reqs = batch.enumerated().map {
+            TranslationSession.Request(sourceText: $0.element, clientIdentifier: "\($0.offset)")
+        }
+        nonisolated(unsafe) let requests = reqs
+        let resps: [TranslationSession.Response]
+        do {
+            resps = try await CaptionServiceGuard.withTimeout(180) {
+                CaptionUncheckedBox(try await withTaskCancellationHandler {
+                    try Task.checkCancellation()
+                    let result = try await active.translations(from: requests)
+                    try Task.checkCancellation()
+                    return result
+                } onCancel: {
+                    active.cancel()
+                })
+            }.value
+        } catch TranslationError.notInstalled {
+            // The languages were removed in System Settings while translating.
+            throw TranslatorError.notInstalled
+        }
+        // Pair by the identifier we sent, not by position: the service does not
+        // promise to keep order, and a missing answer must not shift every later
+        // line onto the wrong subtitle. Missing answers leave a short result,
+        // which the engine reports as an incomplete translation.
+        var byID: [String: String] = [:]
+        for r in resps { if let id = r.clientIdentifier { byID[id] = normalize(r.targetText) } }
+        var out: [String] = []
+        out.reserveCapacity(batch.count)
+        for index in batch.indices {
+            guard let text = byID["\(index)"] else { return out }
+            out.append(text)
+        }
+        if CaptionTranslationCheck.looksUnserved(sources: batch, answers: out) { throw CaptionTranslationUnserved() }
         return out
     }
 
@@ -108,7 +189,10 @@ final class CaptionTranslator {
 // Load it on demand and invoke its Objective-C download entry point.
 @available(macOS 26.0, *)
 enum CaptionDownloadHostLoader {
-    enum LoadError: Error { case frameworkMissing, classMissing }
+    enum LoadError: LocalizedError {
+        case frameworkMissing, classMissing
+        var errorDescription: String? { NSLocalizedString("captions.error.downloadHostMissing", comment: "") }
+    }
 
     private typealias DownloadIMP = @convention(c) (AnyObject, Selector, NSString, NSString, NSWindow?, NSString,
                                                     @escaping (NSError?) -> Void) -> Void
@@ -143,6 +227,8 @@ enum CaptionDownloadHostLoader {
                     requestID as NSString) { err in
                     if let err, err.domain == NSCocoaErrorDomain, err.code == NSUserCancelledError {
                         cont.resume(throwing: CancellationError())
+                    } else if let err, err.domain == "SPCaptionDownloadHost" {
+                        cont.resume(throwing: CaptionServiceTimeout())
                     } else if let err {
                         cont.resume(throwing: err)
                     } else {

@@ -45,6 +45,7 @@ static BOOL spPlanarOutputEnabled(void) {
 @end
 #import "BoundedQueue.hpp"
 #import "SeekTargets.hpp"
+#include "AudioContentRate.hpp"
 #import "SPDoviDecoder.h"
 #include "SPDoviConfig.hpp"
 #import <VideoToolbox/VTErrors.h>
@@ -693,8 +694,10 @@ static bool spFlacNativeMd5Wanted(const AVCodecParameters *par, spresil::FlacStr
     int64_t _audioClockBaseUs;
     int64_t _audioBasePlayedFrames;
 
-    int64_t _audioRateSwitchFrames;
-    double _audioRateBeforeSwitch;
+    sp::SPRateBound _audioRateBounds[64];
+    int _audioRateBoundCount;
+    double _audioRateBeforeBounds;
+    uint32_t _audioRateSeenSeq;
     BOOL _audioRateSwitchPending;
     CADisplayLink *_displayLink;
     CGSize _lastViewportPx;
@@ -789,10 +792,21 @@ static bool spFlacNativeMd5Wanted(const AVCodecParameters *par, spresil::FlacStr
     std::atomic<int64_t> _audioRingStartGen;
     std::atomic<int64_t> _audioRingEndPtsUs;
 
+    int64_t _syncLateSumUs;
+
+    struct SPSyncMapEntry { int64_t frame; int64_t ptsUs; int64_t gen; };
+    std::mutex _syncMapMtx;
+    SPSyncMapEntry _syncMap[256];
+    int _syncMapCount;
+    int64_t _syncLateMaxUs;
+    int64_t _syncLateCount;
+
     int64_t _audioSegmentStartFrames;
 
     int64_t _coarseAnchorPendingGen;
     int64_t _coarseAnchorCandidateUs;
+
+    int64_t _coarseReanchorGen;
 
     SPSeekRequestMailbox _seekMailbox;
     int64_t _forwardSeekFloorUs;
@@ -1293,8 +1307,9 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _audioClockHandedOff = NO;
         _audioClockBaseUs = 0;
         _audioBasePlayedFrames = 0;
-        _audioRateSwitchFrames = -1;
-        _audioRateBeforeSwitch = 1.0;
+        _audioRateBoundCount = 0;
+        _audioRateBeforeBounds = 1.0;
+        _audioRateSeenSeq = 0;
         _audioRateSwitchPending = NO;
 
         _state = SPPlayerStateIdle;
@@ -1322,6 +1337,7 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _audioRingEndPtsUs.store(-1);
         _audioSegmentStartFrames = 0;
         _coarseAnchorPendingGen = -1;
+        _coarseReanchorGen = -1;
         _coarseAnchorCandidateUs = 0;
         _reorderContainerSuspect = false;
         _reorderSuspectStreak = 0;
@@ -2610,9 +2626,8 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
     _running = true;
 
     if (_audioActive && _audioOutput) {
-        [_audioOutput reset];
-        _audioRateSwitchFrames = -1;
-        _audioRateSwitchPending = NO;
+        [_audioOutput resetForRate:_playbackRate.load()];
+        [self resetAudioRateTimeline];
         _audioThread = std::thread([self] { [self audioLoop]; });
     }
 
@@ -2862,7 +2877,8 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _position = startSec;
         if (_audioActive && _audioOutput) {
             _audioClockBaseUs = startUs;
-            _audioBasePlayedFrames = _audioOutput.clockFrames;
+
+            _audioBasePlayedFrames = _audioOutput.ringHeadFrame;
         }
     }
     if (_audioActive && _audioOutput) [_audioOutput start];
@@ -3446,10 +3462,12 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
                           ? sp::spSeekGridToleranceUs(_frameIntervalUs) : 0)];
 
     if (audioOnly) _seekSettleGen.store(_generation.load());
+
+    if (!precise) _coarseReanchorGen = _generation.load();
     _lastPresentedPtsUs = us;
     _position = clamped;
 
-    _mediaClockPtsUs = us;
+    _mediaClockPtsUs = dispTarget >= 0 ? dispTarget : us;
     _mediaClockWallUs = spNowUs();
     [self notifyPosition];
     if (wasEnded) {
@@ -3654,9 +3672,8 @@ static BOOL spThumbsEnabled(void) {
         _audioClockBaseUs = sp::spRateSwitchClockAnchorUs(anchorIn);
         _audioBasePlayedFrames = _audioOutput.clockFrames;
 
-        if (!_audioRateSwitchPending) _audioRateBeforeSwitch = oldRate;
+        [self collectAppliedRateSwitches];
         _audioRateSwitchPending = YES;
-        _audioRateSwitchFrames = -1;
         [_audioOutput requestRate:clamped];
 
         if (_audioPackets) {
@@ -3692,26 +3709,46 @@ static BOOL spThumbsEnabled(void) {
     if (spDebug()) SPLOG(@"[Core] 倍速=%.2fx", clamped);
 }
 
-- (int64_t)audioContentUsForFramesFrom:(int64_t)from to:(int64_t)to {
-    const double rate = _playbackRate.load();
+- (void)resetAudioRateTimeline {
+    _audioRateBoundCount = 0;
+    _audioRateBeforeBounds = _playbackRate.load();
+    _audioRateSwitchPending = NO;
+    _audioRateSeenSeq = _audioOutput ? [_audioOutput rateSwitchRequestSeq] : 0;
+}
 
-    if (_audioRateSwitchPending) {
-        if (![_audioOutput rateSwitchPending]) {
-            _audioRateSwitchPending = NO;
-            _audioRateSwitchFrames = [_audioOutput rateSwitchPlayedFrame];
-        } else {
-            return (int64_t)((double)(to - from) / kSPAudioClockHz * 1e6 * _audioRateBeforeSwitch);
+- (void)collectAppliedRateSwitches {
+    if (!_audioRateSwitchPending || !_audioOutput) return;
+    const BOOL stillPending = [_audioOutput rateSwitchPending];
+    SPAudioRateSwitch got[16];
+    const int n = [_audioOutput appliedRateSwitchesAfterSeq:_audioRateSeenSeq into:got max:16];
+
+    const int64_t keepFrom = (_coarseAnchorPendingGen >= 0 || _coarseReanchorGen >= 0)
+        ? MIN(_audioBasePlayedFrames, _audioSegmentStartFrames) : _audioBasePlayedFrames;
+    _audioRateBoundCount = sp::spFoldRateBounds(_audioRateBounds, _audioRateBoundCount,
+                                                &_audioRateBeforeBounds, keepFrom);
+    for (int i = 0; i < n; i++) {
+        _audioRateSeenSeq = got[i].seq;
+
+        while (_audioRateBoundCount > 0 &&
+               _audioRateBounds[_audioRateBoundCount - 1].frame >= got[i].frame) {
+            _audioRateBoundCount--;
         }
+        if (_audioRateBoundCount == 64) {
+
+            _audioRateBeforeBounds = _audioRateBounds[0].rate;
+            memmove(_audioRateBounds, _audioRateBounds + 1, 63 * sizeof(sp::SPRateBound));
+            _audioRateBoundCount = 63;
+            if (spDebug()) SPLOG(@"[Audio] 倍率边界超过 64 条未出声：并掉最旧一条");
+        }
+        _audioRateBounds[_audioRateBoundCount++] = {got[i].frame, got[i].rate};
     }
-    const int64_t s = _audioRateSwitchFrames;
-    if (s < 0 || from >= s) {
-        return (int64_t)((double)(to - from) / kSPAudioClockHz * 1e6 * rate);
-    }
-    if (to <= s) {
-        return (int64_t)((double)(to - from) / kSPAudioClockHz * 1e6 * _audioRateBeforeSwitch);
-    }
-    return (int64_t)((double)(s - from) / kSPAudioClockHz * 1e6 * _audioRateBeforeSwitch) +
-           (int64_t)((double)(to - s) / kSPAudioClockHz * 1e6 * rate);
+    if (!stillPending) _audioRateSwitchPending = NO;
+}
+
+- (int64_t)audioContentUsForFramesFrom:(int64_t)from to:(int64_t)to {
+    if (_audioRateSwitchPending) [self collectAppliedRateSwitches];
+    return sp::spAudioContentUsForFrames(from, to, _audioRateBeforeBounds, _audioRateBounds,
+                                         _audioRateBoundCount, (int)kSPAudioClockHz);
 }
 
 - (int64_t)audioClockNowUs {
@@ -4973,9 +5010,8 @@ static NSString *spLangDisplayName(const std::string &lang) {
     _audioDecoder = nd;
     _audioTimeBase = itt->second;
     [ao setVolume:(_muted ? 0.0f : (float)_volume)];
-    [ao reset];
-    _audioRateSwitchFrames = -1;
-    _audioRateSwitchPending = NO;
+    [ao resetForRate:_playbackRate.load()];
+    [self resetAudioRateTimeline];
     _audioActive = YES;
     [self resilientInvalidateSnapshot];
     _audioThread = std::thread([self] { [self audioLoop]; });
@@ -7374,7 +7410,16 @@ static void spApplyDecodeQoS() {
     };
     int64_t audioPrevPktPos = -1;
     int audioErrRun = 0;
+
+    bool audioLossPending = false;
+    int64_t audioLastPktUs = 0;
     int64_t audioErrFirstUs = -1;
+
+    sp::AudioContentRateEstimator audioRate;
+
+    int64_t audioCursorRem = 0;
+
+    int64_t audioLocalNextUs = -1;
     int audioAc3Fixes = 0;
     while (true) {
         @autoreleasepool {
@@ -7387,6 +7432,11 @@ static void spApplyDecodeQoS() {
                 audioOutlierRun = 0;
                 audioEpochOffsetUs = 0;
                 audioErrRun = 0;
+                audioLossPending = false;
+                audioLastPktUs = 0;
+                audioRate.resetWindows();
+                audioCursorRem = 0;
+                audioLocalNextUs = -1;
             }
 
             if (_flacMd5UnneededGen.load(std::memory_order_relaxed) >= 0 &&
@@ -7428,6 +7478,11 @@ static void spApplyDecodeQoS() {
                 audioOutlierRun = 0;
                 audioEpochOffsetUs = 0;
                 audioPrevPktPos = -1;
+                audioLossPending = false;
+                audioLastPktUs = 0;
+                audioRate.resetWindows();
+                audioCursorRem = 0;
+                audioLocalNextUs = -1;
             }
 
             {
@@ -7451,6 +7506,7 @@ static void spApplyDecodeQoS() {
                             [_audioDecoder shutdown];
                             _audioDecoder = nd;
                             _audioTimeBase = itt->second;
+                            audioRate.resetAll();
                             if (spDebug()) SPLOG(@"[Track] 音频解码器已重建（流#%d）", rb);
                         } else {
                             SPLOG(@"[Track] 音轨 流#%d 解码器重建失败，保留原轨", rb);
@@ -7529,6 +7585,7 @@ static void spApplyDecodeQoS() {
                 const bool rawPcm = cid >= AV_CODEC_ID_PCM_S16LE && cid < AV_CODEC_ID_ADPCM_IMA_QT;
                 if (!rawPcm && pkt->size > 0 && pkt->data && spresil::allZero(pkt->data, (size_t)pkt->size)) {
                     av_packet_free(&pkt);
+                    audioLossPending = true;
                     continue;
                 }
             }
@@ -7542,6 +7599,7 @@ static void spApplyDecodeQoS() {
                 audioErrRun = 0;
                 _audioSessionPcmFrames.fetch_add((int64_t)(pcm.length / frameBytes));
             } else if (sig.failure) {
+                if (pcm.length == 0) audioLossPending = true;
                 if (audioErrRun++ == 0) {
                     audioErrFirstUs = pkt->pts != AV_NOPTS_VALUE ? av_rescale_q(pkt->pts, _audioTimeBase, AV_TIME_BASE_Q) : -1;
                     if (_demuxer && audioPktPos >= 0) _demuxer->noteAudioDecodeError(audioPktPos);
@@ -7566,6 +7624,16 @@ static void spApplyDecodeQoS() {
             int64_t pktUs = (pkt->pts != AV_NOPTS_VALUE)
                 ? av_rescale_q(pkt->pts, _audioTimeBase, AV_TIME_BASE_Q) : AV_NOPTS_VALUE;
             av_packet_free(&pkt);
+
+            const bool timelineIsTruth = !_audioOnlySession.load(std::memory_order_relaxed);
+            if (audioLossPending) audioRate.notePacketLost();
+            if (timelineIsTruth && pktUs != AV_NOPTS_VALUE && pcm.length > 0 && frameBytes > 0 &&
+                audioRate.feed(pktUs, (int64_t)(pcm.length / frameBytes), _audioDecoder.contentRateScale)) {
+                _audioDecoder.contentRateScale = audioRate.scale;
+                const int declared = _audioDecoder.inputSampleRate;
+                SPLOG(@"[Audio] 内容速率校正 ×%.4f（%.3fs 起）：时间轴表明声明 %dHz 的内容实为 %.0fHz → 按真实率重采样",
+                      audioRate.scale, pktUs / 1e6, declared, declared / audioRate.scale);
+            }
             if (pcm.length > 0 && _audioActive) {
 
                 int frames = (int)(pcm.length / frameBytes);
@@ -7610,7 +7678,13 @@ static void spApplyDecodeQoS() {
                     }
                 }
 
+                int64_t probeRawUs = contentUs;
                 if (audioEpochOffsetUs != 0 && contentUs != AV_NOPTS_VALUE) contentUs += audioEpochOffsetUs;
+
+                bool cursorContinues = false;
+                bool disciplineFilled = false;
+                const int64_t pktEndMappedUs = contentUs != AV_NOPTS_VALUE
+                    ? contentUs + (int64_t)frames * 1000000 / 48000 : AV_NOPTS_VALUE;
                 if (frames > 0 && contentUs != AV_NOPTS_VALUE && _audioNextPtsUs >= 0) {
 
                     int64_t delta;
@@ -7622,11 +7696,14 @@ static void spApplyDecodeQoS() {
                         delta = d > 130000000ULL ? -130000000 : -(int64_t)d;
                     }
 
+                    const bool localJump = audioLocalNextUs < 0 ||
+                        (contentUs >= audioLocalNextUs ? (uint64_t)contentUs - (uint64_t)audioLocalNextUs
+                                                       : (uint64_t)audioLocalNextUs - (uint64_t)contentUs) > 40000ULL;
                     if (audioOutlierRun > 0) {
                         audioOutlierRun--;
                         contentUs = _audioNextPtsUs;
                         delta = 0;
-                    } else if (delta > 40000 || delta < -40000) {
+                    } else if ((delta > 40000 || delta < -40000) && localJump) {
                         int idx = 0, found = -1;
                         const int64_t lo = _audioNextPtsUs - 40000, hi = _audioNextPtsUs + 2000000;
                         const int64_t jumpedUs = contentUs;
@@ -7717,6 +7794,7 @@ static void spApplyDecodeQoS() {
                     if (delta > 40000 && contentUs > _audioNextPtsUs)
                         holePlan = [self audioGapPlanFrom:_audioNextPtsUs to:contentUs gen:tp.gen];
                     if (holePlan.verdict == sp::GapVerdict::SkipHole) {
+                        disciplineFilled = true;
                         static const float holeZeros[4096 * 8] = {0};
                         auto fillSilenceUs = [&](int64_t us) {
                             for (int64_t left = us * 48 / 1000; left > 0 && _running.load() && tp.gen == _generation.load();) {
@@ -7745,7 +7823,11 @@ static void spApplyDecodeQoS() {
                                                                       holePlan.skipFromUs / 1e6, holePlan.skipToUs / 1e6,
                                                                       _audioNextPtsUs / 1e6, contentUs / 1e6);
                         if (!_running.load() || tp.gen != _generation.load()) continue;
-                    } else if (delta > 40000 && delta <= 120000000) {
+                    } else if ((delta > 40000 && delta <= 120000000) ||
+                               (delta > 2000 && delta <= 40000 &&
+                                (audioLossPending ||
+                                 (audioLastPktUs > 0 && delta * 10 >= audioLastPktUs * 9)))) {
+                        disciplineFilled = true;
 
                         int64_t nowU = _approxMediaNowUs.load();
                         int64_t fillStart = _audioNextPtsUs;
@@ -7757,6 +7839,9 @@ static void spApplyDecodeQoS() {
                         }
                         static const float zeros[4096 * 8] = {0};
                         int64_t fillFrames = (contentUs - fillStart) * 48 / 1000;
+                        if (spSyncProbe() && _audioOutput)
+                            [self syncProbeNoteFrame:_audioOutput.nextContentFrame ptsUs:fillStart gen:tp.gen
+                                                rate:_playbackRate.load()];
                         while (fillFrames > 0 && _running.load() &&
                                tp.gen == _generation.load()) {
                             int n = fillFrames > 4096 ? 4096 : (int)fillFrames;
@@ -7778,18 +7863,25 @@ static void spApplyDecodeQoS() {
                         samples += (size_t)skip * ch;
                         frames -= skip;
                         contentUs = _audioNextPtsUs;
+                        if (probeRawUs != AV_NOPTS_VALUE) probeRawUs += (int64_t)skip * 1000000 / 48000;
                     }
+                    cursorContinues = timelineIsTruth && !disciplineFilled && delta >= -40000 && delta <= 40000;
                 }
+                audioLocalNextUs = pktEndMappedUs != AV_NOPTS_VALUE ? pktEndMappedUs : -1;
                 if (frames > 0) {
+                    audioLossPending = false;
+
+                    audioLastPktUs = (int64_t)(pcm.length / frameBytes) * 1000000 / 48000;
 
                     const int64_t ringStartFramesSnap =
-                        _audioOutput ? _audioOutput.clockFrames : 0;
+                        _audioOutput ? _audioOutput.nextContentFrame : 0;
                     const double writeRate = _playbackRate.load();
+                    if (spSyncProbe() && probeRawUs != AV_NOPTS_VALUE)
+                        [self syncProbeNoteFrame:ringStartFramesSnap ptsUs:probeRawUs gen:tp.gen rate:writeRate];
 
                     const bool segmentHead =
                         _audioRingStartGen.load(std::memory_order_relaxed) != tp.gen;
-                    const int headFrames =
-                        (segmentHead && frames > 4096) ? 4096 : frames;
+                    const int headFrames = frames > 4096 ? 4096 : frames;
                     BOOL accepted =
                         [_audioOutput writePCM:samples frames:headFrames channels:ch
                                           rate:writeRate
@@ -7803,16 +7895,28 @@ static void spApplyDecodeQoS() {
                                                    std::memory_order_relaxed);
                         _audioRingStartGen.store(tp.gen, std::memory_order_release);
                     }
-                    if (accepted && headFrames < frames) {
-                        accepted = [_audioOutput writePCM:samples + (size_t)headFrames * ch
-                                                   frames:frames - headFrames
+
+                    for (int written = headFrames; accepted && written < frames; ) {
+                        if (contentUs != AV_NOPTS_VALUE) {
+                            _audioRingEndPtsUs.store(contentUs + (int64_t)written * 1000000 / 48000);
+                        }
+                        const int piece = MIN(4096, frames - written);
+                        accepted = [_audioOutput writePCM:samples + (size_t)written * ch
+                                                   frames:piece
                                                  channels:ch
                                                      rate:writeRate
                                             expectedEpoch:pktEpoch];
+                        written += piece;
                     }
-                    _audioNextPtsUs = (contentUs != AV_NOPTS_VALUE)
-                        ? contentUs + (int64_t)frames * 1000000 / 48000
-                        : (_audioNextPtsUs >= 0 ? _audioNextPtsUs + (int64_t)frames * 1000000 / 48000 : -1);
+
+                    if (contentUs != AV_NOPTS_VALUE && !(cursorContinues && !segmentHead)) {
+                        _audioNextPtsUs = contentUs + (int64_t)frames * 1000000 / 48000;
+                        audioCursorRem = ((int64_t)frames * 1000000) % 48000;
+                    } else if (_audioNextPtsUs >= 0) {
+                        const int64_t num = (int64_t)frames * 1000000 + audioCursorRem;
+                        _audioNextPtsUs += num / 48000;
+                        audioCursorRem = num % 48000;
+                    }
 
                     if (_audioNextPtsUs >= 0) _audioRingEndPtsUs.store(_audioNextPtsUs);
                 }
@@ -7833,7 +7937,7 @@ static void spApplyDecodeQoS() {
                      [_generator pendingSourceFrameCount] == 0;
 
     const bool audioBusy = exhausted && _audioActive &&
-                           (_audioOutput.bufferedFrames > 0 || _audioPackets->size() > 0 ||
+                           (_audioOutput.hasUnheardFrames || _audioPackets->size() > 0 ||
                             _audioEofDrainedGen.load() != _generation.load());
     const bool audioCarried = exhausted && _audioActive && _audioRingEndPtsUs.load() > 500000;
     if (exhausted && !_videoTrackGivenUp &&
@@ -8082,6 +8186,7 @@ static void spApplyDecodeQoS() {
         if (settlement.reanchorToCandidate) {
 
             [self reanchorClockToPts:f.ptsUs];
+            _coarseReanchorGen = -1;
         }
         if (settlement.settles && _state == SPPlayerStatePaused) {
 
@@ -8110,8 +8215,7 @@ static void spApplyDecodeQoS() {
         anchorPts = d.baseUs +
             [self audioContentUsForFramesFrom:d.baseFrames to:_audioOutput.clockFrames];
 
-        _coarseAnchorPendingGen =
-            (d.pendingAdoption && _state != SPPlayerStatePaused) ? gen : -1;
+        _coarseAnchorPendingGen = d.pendingAdoption ? gen : -1;
         _coarseAnchorCandidateUs = ptsUs;
         if (spDebug() && llabs(anchorPts - ptsUs) > 30000) {
             if (d.source == sp::SPCoarseAnchorDecision::RingStart) {
@@ -8170,6 +8274,40 @@ static void spApplyDecodeQoS() {
     } else {
         _mediaClockPtsUs = ptsUs;
         _mediaClockWallUs = spNowUs();
+    }
+}
+
+- (void)syncProbeNoteFrame:(int64_t)frame ptsUs:(int64_t)ptsUs gen:(int64_t)gen rate:(double)rate {
+    std::lock_guard<std::mutex> lk(_syncMapMtx);
+    if (fabs(rate - 1.0) > 1e-6 || _audioRateSwitchPending) { _syncMapCount = 0; return; }
+    if (_syncMapCount == 256) {
+        memmove(_syncMap, _syncMap + 128, 128 * sizeof(SPSyncMapEntry));
+        _syncMapCount = 128;
+    }
+    _syncMap[_syncMapCount++] = {frame, ptsUs, gen};
+}
+
+- (void)reanchorCoarseLandingIfPendingAtPts:(int64_t)ptsUs generation:(int64_t)frameGen {
+    if (_coarseReanchorGen < 0) return;
+    if (_coarseReanchorGen != _generation.load()) { _coarseReanchorGen = -1; return; }
+    if (frameGen != _coarseReanchorGen) return;
+    _coarseReanchorGen = -1;
+    if (spDebug()) SPLOG(@"[Seek] 落点帧经补帧路径上屏 → 补重锚到 %.3fs", ptsUs / 1e6);
+    [self reanchorClockToPts:ptsUs];
+}
+
+- (void)reanchorCoarseLandingFromQueue:(BoundedQueue<DecodedFrame> *)queue {
+    if (_coarseReanchorGen != _generation.load()) { _coarseReanchorGen = -1; return; }
+    if (!queue) return;
+    const int64_t gen = _coarseReanchorGen;
+    int64_t landingPts = AV_NOPTS_VALUE;
+    queue->peekEach(64, [&](const DecodedFrame &f) {
+        if (f.gen != gen || f.synthetic) return true;
+        landingPts = f.ptsUs;
+        return false;
+    });
+    if (landingPts != AV_NOPTS_VALUE) {
+        [self reanchorCoarseLandingIfPendingAtPts:landingPts generation:gen];
     }
 }
 
@@ -8327,6 +8465,7 @@ static void spApplyDecodeQoS() {
                     continue;
                 }
                 [_subtitleRenderer forceNextSample];
+                [self reanchorCoarseLandingIfPendingAtPts:f.ptsUs generation:f.gen];
                 BOOL submitted = [self presentDecodedFrame:f];
                 CVPixelBufferRelease(f.buffer);
                 [self noteFramePresentedForCoarseLanding:f.gen ptsUs:f.ptsUs submitted:submitted];
@@ -8460,7 +8599,8 @@ static void spApplyDecodeQoS() {
     }
     [self notifyPosition];
 
-    const bool audioDrained = _audioEofDrainedGen.load() == _generation.load() && _audioOutput && _audioOutput.bufferedFrames == 0;
+    const bool audioDrained = _audioEofDrainedGen.load() == _generation.load() && _audioOutput &&
+                              !_audioOutput.hasUnheardFrames;
     const sp::EndVerdict endVerdict = sp::evaluateAudioOnlyEnd(audioDrained, audioEndUs, _duration,
                                                                audioDrained && [self resilientEndHasEvidence]);
     if (endVerdict.ended) {
@@ -8744,6 +8884,11 @@ static void spApplyDecodeQoS() {
     }
     if (_state != SPPlayerStatePlaying) return;
 
+    if (_seekFramePending.load()) [self tryPresentSeekFrame];
+
+    if (_coarseReanchorGen >= 0 && !_seekFramePending.load()) {
+        [self reanchorCoarseLandingFromQueue:steadyQueue];
+    }
     if (_coarseAnchorPendingGen >= 0) [self adoptRingStartAnchorIfPublished];
 
     if (_pubSourceGrowing || _pubSourceWaiting || _pubContentSearching || !_pendingSpansUs.empty() || ((++_growthPublishTick) & 7u) == 0)
@@ -8834,7 +8979,8 @@ static void spApplyDecodeQoS() {
     }
     if (useAudioClock) {
 
-        bool starved = _audioOutput.bufferedFrames == 0 && _audioPackets->size() == 0;
+        bool starved = _audioOutput.bufferedFrames == 0 && _audioPackets->size() == 0 &&
+                       !_audioOutput.hasUnheardFrames;
         NSTimeInterval nowT = spUptimeSec();
         if (!starved) {
             _audioStarveSince = 0;
@@ -8910,7 +9056,7 @@ static void spApplyDecodeQoS() {
     BOOL got = NO;
     int64_t curGen = _generation.load();
 
-    if (steadyQueue) {
+    if (steadyQueue && !_seekFramePending.load()) {
         got = [self selectSteadyFrame:&selected queue:steadyQueue
                      enforceSynthetic:motionPath
                     currentGeneration:curGen presentUs:&presentUs
@@ -8923,6 +9069,12 @@ static void spApplyDecodeQoS() {
 
         BOOL submitted = [self presentDecodedFrame:selected];
         if (submitted) { _pacePresented++; [self notePresentedFrameForRate]; }
+        if (submitted && spSyncProbe() && selected.gen == curGen) {
+            const int64_t late = presentUs - selected.ptsUs;
+            _syncLateSumUs += late;
+            if (_syncLateCount == 0 || late > _syncLateMaxUs) _syncLateMaxUs = late;
+            _syncLateCount++;
+        }
         if (vstatsOn) {
             int64_t tickT1 = spNowUs();
             int64_t dt = tickT1 - tickT0;
@@ -8968,18 +9120,39 @@ static void spApplyDecodeQoS() {
             _dbgTickCount++;
             int64_t nowU = spNowUs();
 
+            if (spSyncProbe() && _dbgTickCount % 30 == 15 && _syncLateCount > 0) {
+
+                const int64_t avg = _syncLateSumUs / _syncLateCount;
+                if (avg > _frameIntervalUs || _syncLateMaxUs > _frameIntervalUs * 2 + 20000) {
+                    SPLOG(@"[Sync] 画面迟到 均值 %.1fms 最大 %.1fms（%lld 帧，帧间隔 %.1fms）",
+                          avg / 1000.0, _syncLateMaxUs / 1000.0, (long long)_syncLateCount,
+                          _frameIntervalUs / 1000.0);
+                }
+                _syncLateSumUs = 0;
+                _syncLateMaxUs = 0;
+                _syncLateCount = 0;
+            }
             if (spSyncProbe() && _dbgTickCount % 30 == 15 && _audioActive &&
                 _audioOutput && _audioOutput.isRunning && !_audioClockHandedOff) {
-                const int64_t ringEnd = _audioRingEndPtsUs.load();
-                if (ringEnd >= 0) {
-                    const int64_t speakerPts = ringEnd -
-                        (int64_t)((double)_audioOutput.bufferedFrames / kSPAudioClockHz *
-                                  1e6 * _playbackRate.load());
-                    const int64_t drift = speakerPts - _approxMediaNowUs.load();
-                    if (llabs(drift) > 60000) {
+                const int64_t heard = _audioOutput.clockFrames;
+                const int64_t clockUs = [self audioClockNowUs];
+                int64_t speakerPts = AV_NOPTS_VALUE;
+                {
+                    std::lock_guard<std::mutex> lk(_syncMapMtx);
+                    const int64_t gen = _generation.load();
+                    int64_t best = -1;
+                    for (int i = 0; i < _syncMapCount; i++) {
+                        const SPSyncMapEntry &e = _syncMap[i];
+                        if (e.gen != gen || e.frame > heard || e.frame < best) continue;
+                        best = e.frame;
+                        speakerPts = e.ptsUs + (heard - e.frame) * 1000000 / (int64_t)kSPAudioClockHz;
+                    }
+                }
+                if (speakerPts != AV_NOPTS_VALUE) {
+                    const int64_t drift = speakerPts - clockUs;
+                    if (llabs(drift) > 30000) {
                         SPLOG(@"[Sync] 失步 %+.0fms（扬声器内容 %.3fs vs 媒体钟 %.3fs）",
-                              drift / 1000.0, speakerPts / 1e6,
-                              _approxMediaNowUs.load() / 1e6);
+                              drift / 1000.0, speakerPts / 1e6, clockUs / 1e6);
                     }
                 }
             }
@@ -9117,7 +9290,8 @@ alignToleranceUs:(int64_t)alignToleranceUs {
         _holeJumps.clear();
         _holeJumpCount.store(0);
     }
-    _approxMediaNowUs.store(us);
+
+    _approxMediaNowUs.store(trimTargetUs >= 0 ? trimTargetUs : us);
 
     if (_presentRetryPending && _lastFrameSynthetic) {
         _generator.counters->dropped.fetch_add(1);
@@ -9138,14 +9312,16 @@ alignToleranceUs:(int64_t)alignToleranceUs {
     _audioRingEndPtsUs.store(-1);
 
     _coarseAnchorPendingGen = -1;
+    _coarseReanchorGen = -1;
 
     if (_audioOutput) [_audioOutput reset];
-    _audioClockBaseUs = us;
-    _audioBasePlayedFrames = _audioOutput ? _audioOutput.clockFrames : 0;
+
+    _audioClockBaseUs = trimTargetUs >= 0 ? trimTargetUs : us;
+
+    _audioBasePlayedFrames = _audioOutput ? _audioOutput.ringHeadFrame : 0;
 
     _audioSegmentStartFrames = _audioBasePlayedFrames;
-    _audioRateSwitchFrames = -1;
-    _audioRateSwitchPending = NO;
+    [self resetAudioRateTimeline];
     {
 
         int64_t originUs = -1;
@@ -9371,7 +9547,7 @@ NSErrorUserInfoKey const SPPlayerErrorTerminalKey = @"SPPlayerErrorTerminal";
         _holeHeadToUs.store(toUs, std::memory_order_relaxed);
         _holeHeadGen.store(gen, std::memory_order_release);
     }
-    const int64_t frame = _audioOutput.clockFrames + _audioOutput.bufferedFrames;
+    const int64_t frame = _audioOutput.nextContentFrame;
     std::lock_guard<std::mutex> lk(_holeJumpMtx);
     _holeJumps.push_back({frame, fromUs, toUs, gen, (bool)head});
     _holeJumpCount.store((int)_holeJumps.size(), std::memory_order_release);

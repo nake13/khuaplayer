@@ -222,6 +222,68 @@ inline int64_t spRateSwitchClockAnchorUs(const SPRateSwitchAnchorInputs &in) noe
     return in.lastPresentedPtsUs;
 }
 
+inline int64_t spAudibleClockFrames(int64_t hostUs, int64_t framesStart,
+                                    int32_t framesReal, int64_t nowUs,
+                                    int64_t latencyUs, int sampleRate) noexcept {
+    const int64_t adv = (nowUs - hostUs - latencyUs) * sampleRate / 1000000;
+    const int64_t end = framesStart + framesReal;
+    const int64_t v = framesStart + adv;
+    return v > end ? end : v;
+}
+
+struct SPClockBlock { int64_t hostUs; int64_t framesStart; int32_t framesReal; };
+template <class Get>
+inline bool spAudibleClockFromBlocks(Get get, int count, int64_t nowUs, int64_t latencyUs,
+                                     int sampleRate, int64_t *out) noexcept {
+    if (count <= 0) return false;
+    SPClockBlock b{};
+    int lo = 0, hi = count;
+    while (lo < hi) {
+        const int mid = lo + (hi - lo) / 2;
+        if (!get(mid, &b) || b.hostUs + latencyUs <= nowUs) hi = mid;
+        else lo = mid + 1;
+    }
+    SPClockBlock pick{};
+    if (lo == count || !get(lo, &pick)) {
+
+        if (lo == 0 || !get(lo - 1, &pick)) return false;
+    }
+    *out = spAudibleClockFrames(pick.hostUs, pick.framesStart, pick.framesReal,
+                                nowUs, latencyUs, sampleRate);
+    return true;
+}
+
+struct SPRateBound { int64_t frame; double rate; };
+
+inline int spFoldRateBounds(SPRateBound *bounds, int count, double *rateBefore,
+                            int64_t keepFrom) noexcept {
+    int fold = 0;
+    while (fold < count && bounds[fold].frame <= keepFrom) *rateBefore = bounds[fold++].rate;
+    for (int i = fold; i < count; i++) bounds[i - fold] = bounds[i];
+    return count - fold;
+}
+
+inline int64_t spAudioContentUsForFrames(int64_t from, int64_t to, double rateBefore,
+                                         const SPRateBound *bounds, int count,
+                                         int sampleRate) noexcept {
+    const int64_t lo = from < to ? from : to;
+    const int64_t hi = from < to ? to : from;
+    double rate = rateBefore;
+    int64_t cur = lo;
+    double weighted = 0;
+    for (int i = 0; i < count; i++) {
+        const SPRateBound &b = bounds[i];
+        if (b.frame <= cur) { rate = b.rate; continue; }
+        if (b.frame >= hi) break;
+        weighted += (double)(b.frame - cur) * rate;
+        cur = b.frame;
+        rate = b.rate;
+    }
+    weighted += (double)(hi - cur) * rate;
+    const int64_t us = (int64_t)(weighted / sampleRate * 1e6);
+    return from <= to ? us : -us;
+}
+
 inline bool spShouldPrewarmDecodersAtLaunch(bool hasCLIFile,
                                             bool lastLaunchWasBare) noexcept {
     if (hasCLIFile) return false;

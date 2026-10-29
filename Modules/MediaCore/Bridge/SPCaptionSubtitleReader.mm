@@ -1,5 +1,6 @@
 // Independent windowed reading of embedded text subtitles.
 #import "SPCaptionSubtitleReader.h"
+#include "SPCaptionSourceEnd.h"
 #include <unistd.h>
 #include "SPRuntimeGates.hpp"
 
@@ -130,6 +131,15 @@ static int64_t spCapSubSeek(void *opaque, int64_t offset, int whence) {
     av_strerror(code, detail, sizeof(detail));
     _lastError = [NSError errorWithDomain:@"SPCaptionSubtitleReader" code:code
                                 userInfo:@{NSLocalizedDescriptionKey: @(detail)}];
+}
+
+// An EOF that is not the real end of the media (truncated or still growing):
+// report it so the engine never publishes a partial result as complete.
+- (BOOL)recordSourceEndIfIncomplete {
+    SPCaptionSourceEnd end = spCapSourceEndState(_fd, _fileSize);
+    if (end == SPCaptionSourceEndComplete || _abort.load()) return NO;
+    _lastError = [NSError errorWithDomain:SPCaptionSourceErrorDomain code:end userInfo:nil];
+    return YES;
 }
 
 - (void)recordOpenError:(int)code {
@@ -334,6 +344,7 @@ static NSString *spCapSubPlainText(enum AVCodecID codec, const uint8_t *data, in
             av_packet_unref(_pkt);
             if (r == AVERROR_INVALIDDATA && ++demuxErrors < 256) continue;
             if (r != AVERROR_EOF) { _cursorValid = false; [self recordError:r]; return nil; }
+            if ([self recordSourceEndIfIncomplete]) { _cursorValid = false; return nil; }
             _cursorEOF = true; break;
         }
         demuxErrors = 0;

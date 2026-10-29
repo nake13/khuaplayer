@@ -1,5 +1,6 @@
 // Independent audio decoding and resampling for caption generation.
 #import "SPCaptionAudioReader.h"
+#include "SPCaptionSourceEnd.h"
 #include "SPRuntimeGates.hpp"
 
 #include <atomic>
@@ -144,6 +145,15 @@ static int64_t spCapIOSeek(void *opaque, int64_t offset, int whence) {
     av_strerror(code, detail, sizeof(detail));
     _lastError = [NSError errorWithDomain:@"SPCaptionAudioReader" code:code
                                 userInfo:@{NSLocalizedDescriptionKey: @(detail)}];
+}
+
+// An EOF that is not the real end of the media (truncated or still growing):
+// report it so the engine never publishes a partial result as complete.
+- (BOOL)recordSourceEndIfIncomplete {
+    SPCaptionSourceEnd end = spCapSourceEndState(_fd, _fileSize);
+    if (end == SPCaptionSourceEndComplete || _abort.load()) return NO;
+    _lastError = [NSError errorWithDomain:SPCaptionSourceErrorDomain code:end userInfo:nil];
+    return YES;
 }
 
 - (void)recordOpenError:(int)code {
@@ -567,6 +577,7 @@ static int64_t spCapIOSeek(void *opaque, int64_t offset, int whence) {
         if (n > 0 && nextPos >= 0) emit((const int16_t *)_convBuf, n, nextPos);
     }
     if (_abort.load()) return nil;
+    if (eof && [self recordSourceEndIfIncomplete]) return nil;
     if (timelineUnknown && maxWritten < totalSamples) {
         [self recordError:AVERROR_INVALIDDATA]; return nil;
     }

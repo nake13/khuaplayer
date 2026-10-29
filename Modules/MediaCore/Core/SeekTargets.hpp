@@ -164,7 +164,7 @@ inline SPLandingTrimDecision spEvaluateLandingAudioTrim(
 }
 
 // Coarse-seek clock anchoring uses the real audio ring's content start and
-// the output-frame counter captured when that content was enqueued. Until this
+// the frame index at which that content will be heard. Until this
 // pair is published, use the landing timestamp provisionally and register adoption.
 // Accept only current-generation, continuous audio; reject implausibly distant
 // timestamps. The provisional frame baseline is captured at seek time, not at
@@ -178,7 +178,8 @@ struct SPCoarseAnchorDecision {
 };
 
 // Audio publishes ring generation, content start and frame counter together.
-// segmentStartFrames is the output-frame counter captured by the seek.
+// segmentStartFrames is the ring-head frame index captured by the seek. Both use
+// the same frame domain as clockFrames, which reports the currently audible frame.
 inline SPCoarseAnchorDecision spEvaluateCoarseSeekAnchor(
     int64_t candidatePtsUs, int64_t ringStartGen, int64_t ringStartUs,
     int64_t ringStartFrames, int64_t currentGen, int64_t segmentStartFrames,

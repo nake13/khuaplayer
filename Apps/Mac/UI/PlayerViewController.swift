@@ -2375,6 +2375,10 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         if state != .opening {
             setIdleHintVisible(false)
         }
+        if (state == .paused || state == .ended),
+           let w = view.window, w.isMiniaturized || !w.occlusionState.contains(.visible) {
+            scheduleQuietOpenPanelPrewarm()
+        }
         if state == .ended {
             persistCompletedResumeState(core)
         } else if state == .playing {
@@ -3290,6 +3294,8 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
             guard quiet, core.state != .opening, !self.turbo.blocksPlaybackControls else { return }
 
             guard !Self.anyPlayerWindowVisible else { return }
+
+            guard !Self.anyPlayerStreaming else { return }
             if Self.dbg {
                 NSLog("[UI] Open panel quiet prewarm: state=%d occluded=%d",
                       core.state.rawValue, !window.occlusionState.contains(.visible) ? 1 : 0)
@@ -3300,6 +3306,14 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         }
         openPanelQuietPrewarmWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    static var anyPlayerStreaming: Bool {
+        NSApp.windows.contains { w in
+            guard let vc = w.contentViewController as? PlayerViewController,
+                  let state = vc.core?.state else { return false }
+            return state == .playing || state == .opening
+        }
     }
 
     static var anyPlayerWindowVisible: Bool {

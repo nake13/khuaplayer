@@ -2,15 +2,15 @@
 //
 // Input to verdict only: no state publication, audio device, clock or DisplayLink work. The three call sites keep
 // their side effects on their own threads. The rules are covered by the end-policy unit tests.
-//   - Video path: reaching the declared duration ends normally (the position snaps to the duration); audio still
-//     playing waits for the audio to finish. When video is exhausted, no audio remains and the position is more
+//   - Video path: before the position reaches the declared duration, audio still playing (including tail audio not
+//     yet heard from the device) waits for the audio to finish; otherwise reaching the declared duration ends normally (the position snaps to the duration). When video is exhausted, no audio remains and the position is more
 //     than 0.5 s short of the declared duration, the outcome depends on evidence. Independent damage or truncation
 //     evidence in this session yields PartialEnded (the declared duration is kept and the usable end is recorded).
 //     Without evidence, after 0.7 s with no new content the declared duration is rewritten to the actual position
 //     and playback ends normally. A declared duration longer than the content is not evidence of damage:
 //     bitrate-estimated durations (ADTS AAC, VBR MP3 without a Xing header) and durations that include an unplayed
 //     track (a Matroska segment duration covering a longer subtitle track) overshoot on healthy files.
-//   - Audio only: a drained EOF plus an empty ring ends. A content end more than 0.5 s short of the declared
+//   - Audio only: a drained EOF with every written frame heard ends. A content end more than 0.5 s short of the declared
 //     duration is PartialEnded only with independent evidence; otherwise the position is the declared duration.
 //   - Audio decode signal: a definite error with no output, or output whose frames are all concealed, counts as a
 //     failure; six in a row request recovery; any clean output resets the run and marks the session as voiced.
@@ -36,13 +36,14 @@ inline EndVerdict evaluateVideoEnd(bool exhausted, bool audioBusy, double positi
                                    bool damageEvidence, double heldSec) {
     EndVerdict v;
     if (!exhausted) return v;
+
+    if (audioBusy && positionSec < durationSec) return v;
     const bool nearEnd = positionSec + 0.5 >= durationSec;
     if (nearEnd) {
         v.ended = true;
         v.positionUs = (int64_t)(durationSec * 1e6);
         return v;
     }
-    if (audioBusy) return v;
     const int64_t atUs = (int64_t)(std::max(positionSec, 0.0) * 1e6);
     if (damageEvidence) {
         v.ended = v.partial = true;

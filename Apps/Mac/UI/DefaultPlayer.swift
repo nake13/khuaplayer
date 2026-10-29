@@ -32,7 +32,10 @@ enum SPDefaultPlayer {
         let recommended: Bool    // Initial state according to the policy above.
     }
 
-    // Keep synchronized with CFBundleDocumentTypes in project.yml.
+    // Keep synchronized with CFBundleDocumentTypes in project.yml. The order
+    // is also the consent order (video before audio, common before niche):
+    // macOS asks once per changed type, so a user who stops midway keeps the
+    // formats that matter most.
     nonisolated static let formats: [Format] = [
         Format(label: "MKV", exts: ["mkv"], isVideo: true, recommended: true),
         Format(label: "MP4 / M4V", exts: ["mp4", "m4v"], isVideo: true, recommended: false),
@@ -78,6 +81,63 @@ enum SPDefaultPlayer {
         return handler.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
     }
 
+    // MARK: - Consent accounting
+    //
+    // Since macOS 26.4 every default-handler change asks the user through a
+    // system dialog, one dialog per changed UTI, with no batch API (the
+    // deprecated LSSetDefaultRoleHandlerForContentType asks too). A type that
+    // already opens in this app changes nothing and is not asked. The count
+    // shown before applying is therefore the number of selected types that
+    // currently resolve elsewhere.
+
+    /// Deduplicated UTIs for a selection, in selection order.
+    nonisolated static func contentTypes(
+        for picked: [Format]
+    ) -> (types: [UTType], unresolved: Int) {
+        var seen: Set<String> = []
+        var types: [UTType] = []
+        var unresolved = 0
+        for f in picked {
+            for ext in f.exts {
+                guard let t = resolveType(ext: ext, isVideo: f.isVideo) else {
+                    unresolved += 1
+                    continue
+                }
+                if seen.insert(t.identifier).inserted { types.append(t) }
+            }
+        }
+        return (types, unresolved)
+    }
+
+    /// Whether a type already opens in a registered copy of this app. Copies
+    /// are matched by bundle identifier, as LaunchServices stores handlers.
+    /// Queries LaunchServices (~0.5 ms per type).
+    nonisolated static func opensInThisApp(_ type: UTType,
+                                           bundleID: String?) -> Bool {
+        guard let handler = NSWorkspace.shared.urlForApplication(toOpen: type),
+              let info = CFBundleCopyInfoDictionaryForURL(handler as CFURL)
+                as? [String: Any]
+        else { return false }
+        return (info["CFBundleIdentifier"] as? String) == bundleID
+    }
+
+    /// The prior-notice line for `count` pending consent dialogs, or "".
+    static func consentNotice(_ count: Int) -> String {
+        count > 0 ? L("defaultPlayer.consent.notice", count) : ""
+    }
+
+    /// The user declined a consent dialog ("Keep"): NSWorkspace reports
+    /// userCanceledErr wrapped in a Cocoa error.
+    nonisolated static func isDeclined(_ error: Error) -> Bool {
+        let e = error as NSError
+        if e.domain == NSCocoaErrorDomain, e.code == NSUserCancelledError { return true }
+        if e.domain == NSOSStatusErrorDomain, e.code == userCanceledErr { return true }
+        if let underlying = e.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isDeclined(underlying)
+        }
+        return false
+    }
+
     // MARK: - Welcome-page offer
 
     /// Records whether the app has applied a default-format selection.
@@ -114,20 +174,22 @@ enum SPDefaultPlayer {
     /// success is a transient notice in the host window: the user just chose
     /// this, an alert that only says "done" adds a click. Partial failure still
     /// needs a readable alert.
-    private static func presentCompletion(ok: Int, failed: Int,
+    private static func presentCompletion(_ outcome: Outcome,
                                           over window: NSWindow?) {
-        if failed == 0,
+        let summary = outcome.declined
+            ? L("defaultPlayer.stopped.message", outcome.ok, outcome.unchanged)
+            : L("defaultPlayer.done.message", outcome.ok)
+        if outcome.failed == 0,
            let presenter = window?.contentViewController as? SPTransientNoticePresenting {
-            presenter.showTransientNotice(L("defaultPlayer.done.message", ok))
+            presenter.showTransientNotice(summary)
             return
         }
         let done = NSAlert()
-        done.alertStyle = failed == 0 ? .informational : .warning
+        done.alertStyle = outcome.failed == 0 ? .informational : .warning
         done.messageText = L("defaultPlayer.done.title")
-        done.informativeText = failed == 0
-            ? L("defaultPlayer.done.message", ok)
-            : L("defaultPlayer.done.message", ok) + "\n"
-                + L("defaultPlayer.fail.message", failed)
+        done.informativeText = outcome.failed == 0
+            ? summary
+            : summary + "\n" + L("defaultPlayer.fail.message", outcome.failed)
         done.addButton(withTitle: L("privacy.summary.ok"))
         if let window {
             done.beginSheetModal(for: window)
@@ -143,37 +205,49 @@ enum SPDefaultPlayer {
         !UserDefaults.standard.bool(forKey: promptShownDefaultsKey)
     }
 
-    /// Present the first-run prompt and report when setup is deferred.
+    /// Present the first-run prompt and report when setup is deferred. The
+    /// pending-consent count is probed off the main thread first; the prompt
+    /// is skipped (and stays unshown) if the host window closes meanwhile.
     static func presentFirstRunPrompt(over window: NSWindow?,
                                       onDeferred: (() -> Void)? = nil) {
+        let bundleID = Bundle.main.bundleIdentifier
+        Task { @MainActor in
+            let pending = await Task.detached(priority: .userInitiated) {
+                contentTypes(for: formats).types
+                    .filter { !opensInThisApp($0, bundleID: bundleID) }.count
+            }.value
+            guard let window, window.isVisible else { return }
+            presentFirstRunPrompt(over: window, pendingConsents: pending,
+                                  onDeferred: onDeferred)
+        }
+    }
+
+    private static func presentFirstRunPrompt(over window: NSWindow,
+                                              pendingConsents: Int,
+                                              onDeferred: (() -> Void)?) {
         UserDefaults.standard.set(true, forKey: promptShownDefaultsKey)
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = L("defaultPlayer.prompt.title")
-        alert.informativeText = L("defaultPlayer.prompt.message")
+        let notice = consentNotice(pendingConsents)
+        alert.informativeText = notice.isEmpty
+            ? L("defaultPlayer.prompt.message")
+            : L("defaultPlayer.prompt.message") + "\n\n" + notice
         alert.addButton(withTitle: L("defaultPlayer.apply"))
         alert.addButton(withTitle: L("defaultPlayer.prompt.customize"))
         alert.addButton(withTitle: L("defaultPlayer.prompt.later"))
         let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
             switch response {
             case .alertFirstButtonReturn:
-                recordApplied(formats)
-                apply(formats: formats) { ok, failed in
-                    presentCompletion(ok: ok, failed: failed, over: window)
-                }
+                associate(formats, over: window)
             case .alertSecondButtonReturn:
                 presentDialog(over: window)
             default:
                 onDeferred?()
             }
         }
-        // Prefer a sheet when a visible host window is available.
-        if let window, window.isVisible {
-            Task { @MainActor in
-                handleResponse(await alert.beginSheetModal(for: window))
-            }
-        } else {
-            handleResponse(alert.runModal())
+        Task { @MainActor in
+            handleResponse(await alert.beginSheetModal(for: window))
         }
     }
 
@@ -333,6 +407,26 @@ enum SPDefaultPlayer {
         alert.addButton(withTitle: L("defaultPlayer.apply"))
         alert.addButton(withTitle: L("defaultPlayer.cancel"))
 
+        // Preset buttons apply either the recommended set or every format;
+        // every selection change refreshes the consent notice.
+        @MainActor final class SelectionRelay: NSObject {
+            var boxes: [NSButton] = []
+            var recommendedStates: [Bool] = []
+            var onChange: (() -> Void)?
+            @objc func toggled(_ sender: Any?) { onChange?() }
+            @objc func selectRecommended(_ sender: Any?) {
+                for (box, on) in zip(boxes, recommendedStates) {
+                    box.state = on ? .on : .off
+                }
+                onChange?()
+            }
+            @objc func selectAll(_ sender: Any?) {
+                for box in boxes { box.state = .on }
+                onChange?()
+            }
+        }
+        let relay = SelectionRelay()
+
         var checkboxes: [(Format, NSButton)] = []
         // Prefer the stored selection; also retain current app associations.
         let savedExts = appliedExtsSnapshot(UserDefaults.standard).map(Set.init)
@@ -348,6 +442,8 @@ enum SPDefaultPlayer {
                 let box = NSButton(checkboxWithTitle: f.label, target: nil, action: nil)
                 let preselected = savedExts?.contains(f.exts[0]) ?? f.recommended
                 box.state = (preselected || isCurrentDefault(f)) ? .on : .off
+                box.target = relay
+                box.action = #selector(SelectionRelay.toggled(_:))
                 col.addArrangedSubview(box)
                 checkboxes.append((f, box))
             }
@@ -361,20 +457,6 @@ enum SPDefaultPlayer {
         columns.alignment = .top
         columns.spacing = 24
 
-        // Preset buttons apply either the recommended set or every format.
-        final class SelectionRelay: NSObject {
-            var boxes: [NSButton] = []
-            var recommendedStates: [Bool] = []
-            @objc func selectRecommended(_ sender: Any?) {
-                for (box, on) in zip(boxes, recommendedStates) {
-                    box.state = on ? .on : .off
-                }
-            }
-            @objc func selectAll(_ sender: Any?) {
-                for box in boxes { box.state = .on }
-            }
-        }
-        let relay = SelectionRelay()
         relay.boxes = checkboxes.map(\.1)
         relay.recommendedStates = checkboxes.map(\.0.recommended)
         func presetButton(_ title: String, _ action: Selector) -> NSButton {
@@ -397,12 +479,34 @@ enum SPDefaultPlayer {
         presetRow.alignment = .centerY
         presetRow.spacing = 8
 
-        let root = NSStackView(views: [presetRow, columns])
+        // Types per checkbox that do not open here yet, i.e. one consent
+        // dialog each. Probed once on panel construction (~10–25 ms).
+        let bundleID = Bundle.main.bundleIdentifier
+        let pendingIDs: [Set<String>] = checkboxes.map { f, _ in
+            Set(contentTypes(for: [f]).types
+                .filter { !opensInThisApp($0, bundleID: bundleID) }
+                .map(\.identifier))
+        }
+        let consent = NSTextField(wrappingLabelWithString: consentNotice(99))
+        consent.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        consent.textColor = .secondaryLabelColor
+        consent.preferredMaxLayoutWidth = 420
+        relay.onChange = {
+            var ids: Set<String> = []
+            for ((_, box), pending) in zip(checkboxes, pendingIDs) where box.state == .on {
+                ids.formUnion(pending)
+            }
+            consent.stringValue = consentNotice(ids.count)
+        }
+
+        let root = NSStackView(views: [presetRow, columns, consent])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 10
+        // Size with the longest notice so later updates never shift layout.
         root.frame = NSRect(x: 0, y: 0, width: 420,
                             height: root.fittingSize.height)
+        relay.onChange?()
         alert.accessoryView = root
 
         let handleResponse: (NSApplication.ModalResponse) -> Void = { response in
@@ -410,11 +514,8 @@ enum SPDefaultPlayer {
             guard response == .alertFirstButtonReturn else { return }
             let picked = checkboxes.filter { $0.1.state == .on }.map(\.0)
             guard !picked.isEmpty else { return }
-            recordApplied(picked)
+            associate(picked, over: window)
             onApplied?()
-            apply(formats: picked) { ok, failed in
-                presentCompletion(ok: ok, failed: failed, over: window)
-            }
         }
 
         if let window, window.isVisible {
@@ -426,53 +527,100 @@ enum SPDefaultPlayer {
         }
     }
 
-    /// Associate deduplicated UTIs sequentially and complete on the main actor.
-    /// Some types require asynchronous user consent; serial submission avoids
-    /// stacking multiple system consent prompts.
+    struct Outcome: Sendable {
+        var ok = 0          // Associated now, or already opening here.
+        var failed = 0      // Unresolved extensions and refused changes.
+        var unchanged = 0   // Left as is after the user declined.
+        var declined = false
+        var associated: Set<String> = []  // Type identifiers opening here.
+    }
+
+    /// Record, apply and report a confirmed selection. When the user declines
+    /// a consent dialog the remaining types are not asked, and the stored
+    /// selection is narrowed to what was actually associated so the welcome
+    /// page does not offer to "restore" formats the user chose to keep.
+    private static func associate(_ picked: [Format], over window: NSWindow?) {
+        recordApplied(picked)
+        apply(formats: picked) { outcome in
+            if outcome.declined {
+                recordApplied(picked.filter { f in
+                    resolveType(ext: f.exts[0], isVideo: f.isVideo)
+                        .map { outcome.associated.contains($0.identifier) } ?? false
+                })
+            }
+            presentCompletion(outcome, over: window)
+        }
+    }
+
+    /// Associate deduplicated UTIs in selection order, one at a time, and
+    /// complete on the main actor. Types already opening here are skipped
+    /// (they would not prompt and change nothing). The first declined consent
+    /// dialog stops the run: the user answered for the remaining types too.
     static func apply(formats picked: [Format],
-                      completion: @escaping @MainActor (Int, Int) -> Void) {
-        var types: [String: UTType] = [:]
-        var unresolved = 0
-        for f in picked {
-            for ext in f.exts {
-                if let t = resolveType(ext: ext, isVideo: f.isVideo) {
-                    types[t.identifier] = t
-                } else {
-                    unresolved += 1
-                }
-            }
-        }
-        let pending = types.sorted { $0.key < $1.key }.map(\.value)
+                      completion: @escaping @MainActor (Outcome) -> Void) {
+        let bundleID = Bundle.main.bundleIdentifier
         let appURL = Bundle.main.bundleURL
-        func applyNext(index: Int, ok: Int, failed: Int) {
-            guard index < pending.count else {
-                completion(ok, failed)
-                return
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (types, unresolved) = contentTypes(for: picked)
+            var outcome = Outcome(failed: unresolved)
+            var pending: [UTType] = []
+            for t in types {
+                if opensInThisApp(t, bundleID: bundleID) {
+                    outcome.ok += 1
+                    outcome.associated.insert(t.identifier)
+                } else {
+                    pending.append(t)
+                }
             }
-            let type = pending[index]
-            let identifier = type.identifier
-            NSWorkspace.shared.setDefaultApplication(
-                at: appURL, toOpen: type
-            ) { error in
-                let errorDescription = error?.localizedDescription
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        if let errorDescription {
-                            NSLog("[DefaultPlayer] %@ failed: %@",
-                                  identifier, errorDescription)
-                            applyNext(index: index + 1,
-                                      ok: ok,
-                                      failed: failed + 1)
-                        } else {
-                            applyNext(index: index + 1,
-                                      ok: ok + 1,
-                                      failed: failed)
-                        }
-                    }
+            if ProcessInfo.processInfo.environment["SP_DEBUG"] != nil {
+                NSLog("[DefaultPlayer] apply: types=%d already=%d pending=%d unresolved=%d",
+                      types.count, outcome.ok, pending.count, unresolved)
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    applyNext(pending[...], appURL: appURL, outcome: outcome,
+                              completion: completion)
                 }
             }
         }
-        applyNext(index: 0, ok: 0, failed: unresolved)
+    }
+
+    private static func applyNext(_ pending: ArraySlice<UTType>, appURL: URL,
+                                  outcome: Outcome,
+                                  completion: @escaping @MainActor (Outcome) -> Void) {
+        guard let type = pending.first else {
+            completion(outcome)
+            return
+        }
+        let identifier = type.identifier
+        NSWorkspace.shared.setDefaultApplication(at: appURL, toOpen: type) { error in
+            let declined = error.map(isDeclined) ?? false
+            let errorDescription = error?.localizedDescription
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    var next = outcome
+                    if declined {
+                        next.declined = true
+                        next.unchanged = pending.count
+                        if ProcessInfo.processInfo.environment["SP_DEBUG"] != nil {
+                            NSLog("[DefaultPlayer] %@ declined; %d types left unchanged",
+                                  identifier, pending.count)
+                        }
+                        completion(next)
+                        return
+                    }
+                    if let errorDescription {
+                        NSLog("[DefaultPlayer] %@ failed: %@", identifier, errorDescription)
+                        next.failed += 1
+                    } else {
+                        next.ok += 1
+                        next.associated.insert(identifier)
+                    }
+                    applyNext(pending.dropFirst(), appURL: appURL, outcome: next,
+                              completion: completion)
+                }
+            }
+        }
     }
 
 #if !SP_APP_STORE
@@ -484,8 +632,9 @@ enum SPDefaultPlayer {
         let exts = spec.split(separator: ",").map(String.init)
         let picked = formats.filter { !Set($0.exts).isDisjoint(with: exts) }
         NSLog("[DefaultPlayer] test hook: exts=%@ picked=%d", spec, picked.count)
-        apply(formats: picked) { ok, failed in
-            NSLog("[DefaultPlayer] test hook finished: ok=%d failed=%d", ok, failed)
+        apply(formats: picked) { outcome in
+            NSLog("[DefaultPlayer] test hook finished: ok=%d failed=%d unchanged=%d declined=%d",
+                  outcome.ok, outcome.failed, outcome.unchanged, outcome.declined ? 1 : 0)
         }
     }
 #endif

@@ -1,10 +1,42 @@
 import Foundation
 
-/// Create the dedicated utility queue on first demand. Enumeration, reading and
-/// parsing return value results to the window without blocking MainActor on file I/O.
+/// Subtitle file work belongs to the idle/on-demand stage: the queue is created on first use, and
+/// enumeration, reading and parsing all run on a dedicated utility queue. Windows only receive value
+/// results; subtitle file I/O never blocks the MainActor.
+/// The queue is concurrent: requests are independent, and a directory enumeration stuck on an
+/// unreachable network volume (cancellation only sets a flag; it cannot interrupt a system call
+/// already in progress) must not hold up the subtitle entry of another, local video.
 enum CaptionSubtitleFiles {
     static let maximumFileBytes = 32 * 1024 * 1024
-    private static let ioQueue = DispatchQueue(label: "dev.khuaplayer.captions.files", qos: .utility)
+    private static let ioQueue = DispatchQueue(label: "dev.khuaplayer.captions.files", qos: .utility,
+                                               attributes: .concurrent)
+
+    /// Resumes a continuation exactly once, from whichever side gets there first.
+    /// A resume before the continuation is installed is replayed on install.
+    private final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Value, Never>?
+        private var early: Value?
+        private var done = false
+        func install(_ c: CheckedContinuation<Value, Never>) {
+            let replay: Value? = lock.withLock {
+                if done, let early { self.early = nil; return early }
+                continuation = c
+                return nil
+            }
+            if let replay { c.resume(returning: replay) }
+        }
+        func resume(_ value: Value) {
+            let target: CheckedContinuation<Value, Never>? = lock.withLock {
+                guard !done else { return nil }
+                done = true
+                if let c = continuation { continuation = nil; return c }
+                early = value
+                return nil
+            }
+            target?.resume(returning: value)
+        }
+    }
 
     private final class Cancellation: @unchecked Sendable {
         private let lock = NSLock()
@@ -17,19 +49,21 @@ enum CaptionSubtitleFiles {
                                                    _ operation: @escaping @Sendable (Cancellation) -> Value) async -> Value {
         guard !Task.isCancelled else { return cancelledResult }
         let cancellation = Cancellation()
+        let gate = ResumeOnce<Value>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
+                gate.install(continuation)
                 ioQueue.async {
-                    guard !cancellation.isCancelled else {
-                        continuation.resume(returning: cancelledResult)
-                        return
-                    }
+                    guard !cancellation.isCancelled else { gate.resume(cancelledResult); return }
                     let value = operation(cancellation)
-                    continuation.resume(returning: cancellation.isCancelled ? cancelledResult : value)
+                    gate.resume(cancellation.isCancelled ? cancelledResult : value)
                 }
             }
         } onCancel: {
+            // A system call on an unreachable volume cannot be interrupted; the
+            // caller returns now and the stuck work drains on its own later.
             cancellation.cancel()
+            gate.resume(cancelledResult)
         }
     }
 

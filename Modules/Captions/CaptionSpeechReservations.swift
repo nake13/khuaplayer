@@ -8,6 +8,8 @@ actor CaptionSpeechReservations {
         let reserved: @Sendable () async -> [Locale]
         let reserve: @Sendable (Locale) async throws -> Bool
         let release: @Sendable (Locale) async -> Void
+        /// The system-wide cap on reservations for this app (AssetInventory.maximumReservedLocales).
+        let capacity: @Sendable () async -> Int
     }
     struct Lease: Sendable { fileprivate let id: UUID }
     private struct Owned {
@@ -18,6 +20,9 @@ actor CaptionSpeechReservations {
     private var owned: [String: Owned] = [:]
     private var aliases: [String: Set<String>] = [:]
     private var leases: [UUID: Set<String>] = [:]
+    /// Reservations a lease uses without owning them (reserve returned false). They
+    /// count as live for the limit path and are never released by this module.
+    private var borrowed: [UUID: String] = [:]
     private var changing = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -39,8 +44,28 @@ actor CaptionSpeechReservations {
         await enter()
         defer { leave() }
         try Task.checkCancellation()
-        let before = Set(await backend.reserved().map(\.identifier))
-        let created = try await backend.reserve(locale)
+        var before = Set(await backend.reserved().map(\.identifier))
+        var created: Bool
+        do {
+            created = try await backend.reserve(locale)
+        } catch {
+            // Reservations persist across launches. A crash or force quit during a
+            // download or probe leaves this app's reservations without a lease in
+            // any process; once five accumulate, every new language fails for good.
+            // Only the limit path releases them, and never one a live lease holds.
+            let reserved = await backend.reserved()
+            guard reserved.count >= (await backend.capacity()) else { throw error }
+            let live = leases.values.reduce(into: Set(owned.keys).union(borrowed.values)) { $0.formUnion($1) }
+            let stale = reserved.filter { !live.contains($0.identifier) }
+            guard !stale.isEmpty else { throw error }
+            if spDebugEnabled {
+                NSLog("[Captions] 语音模型预留失败（%@），回收 %d 个无人持有的预留后重试",
+                      error.localizedDescription, stale.count)
+            }
+            for locale in stale { await backend.release(locale) }
+            before = Set(await backend.reserved().map(\.identifier))
+            created = try await backend.reserve(locale)
+        }
         let after = await backend.reserved()
         let added = Set(after.filter { !before.contains($0.identifier) }.map(\.identifier))
         if created {
@@ -64,6 +89,9 @@ actor CaptionSpeechReservations {
         for key in protected { owned[key]!.users += 1 }
         let lease = Lease(id: UUID())
         leases[lease.id] = protected
+        if protected.isEmpty, !created, after.contains(where: { $0.identifier == locale.identifier }) {
+            borrowed[lease.id] = locale.identifier
+        }
         return lease
     }
 
@@ -71,6 +99,7 @@ actor CaptionSpeechReservations {
     func release(_ lease: Lease) async {
         await enter()
         defer { leave() }
+        borrowed.removeValue(forKey: lease.id)
         guard let held = leases.removeValue(forKey: lease.id) else { return }
         for key in held {
             guard var entry = owned[key] else { continue }

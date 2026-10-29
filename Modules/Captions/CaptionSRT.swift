@@ -206,13 +206,29 @@ enum CaptionSRT {
         guard hasContent(events) else { throw OutputError.noContent(url) }
         try validateOutputURL(url)
         let data = Data(render(events).utf8)
-        let temporary = url.deletingLastPathComponent()
-            .appendingPathComponent(".khuaplayer-caption-\(UUID().uuidString).tmp")
+        let name = ".khuaplayer-caption-\(UUID().uuidString).tmp"
+        var temporary = url.deletingLastPathComponent().appendingPathComponent(name)
         // Let the kernel apply this process's existing umask and directory ACL;
         // reading umask via a set/reset pair would race unrelated app writes.
-        let fd = temporary.withUnsafeFileSystemRepresentation { path -> Int32 in
-            guard let path else { errno = EINVAL; return -1 }
-            return Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+        func create(_ candidate: URL) -> Int32 {
+            candidate.withUnsafeFileSystemRepresentation { path -> Int32 in
+                guard let path else { errno = EINVAL; return -1 }
+                return Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+            }
+        }
+        var fd = create(temporary)
+        // In the App Store sandbox a Save panel grants the chosen file, not its
+        // folder, so a sibling temporary is refused. The item replacement
+        // directory is the system's sanctioned staging area on the same volume;
+        // the final rename into the granted name stays atomic.
+        var replacementDirectory: URL?
+        defer { if let replacementDirectory { try? FileManager.default.removeItem(at: replacementDirectory) } }
+        if fd < 0, errno == EACCES || errno == EPERM,
+           let staging = try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                      appropriateFor: url, create: true) {
+            replacementDirectory = staging
+            temporary = staging.appendingPathComponent(name)
+            fd = create(temporary)
         }
         guard fd >= 0 else { throw outputIOError(errno, url: url) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)

@@ -22,6 +22,8 @@
 
 - (void)reset;
 
+- (void)resetForRate:(double)rate;
+
 - (void)abortWrites;
 
 - (void)markSetupFailed;
@@ -38,11 +40,27 @@
 - (BOOL)rateSwitchPending;
 - (int64_t)rateSwitchPlayedFrame;
 
+typedef struct { uint32_t seq; int64_t frame; double rate; } SPAudioRateSwitch;
+
+- (uint32_t)rateSwitchRequestSeq;
+
+- (int)appliedRateSwitchesAfterSeq:(uint32_t)seq into:(SPAudioRateSwitch *)out max:(int)max;
+
+- (int64_t)rateSwitchHistoryShortfallFrames;
+
 - (void)servicePendingRateSwitchWithEpoch:(int32_t)epoch;
 
 - (void)drainStretchAtEOFWithEpoch:(int32_t)epoch;
 
 - (int64_t)clockFrames;
+
+- (int64_t)nextContentFrame;
+
+- (int64_t)ringHeadFrame;
+
+- (BOOL)hasUnheardFrames;
+
+- (int64_t)outputLatencyUs;
 
 - (int64_t)bufferedFrames;
 // Software master gain from 0 to 5 (100% = 1, 500% = 5). The AudioUnit stays

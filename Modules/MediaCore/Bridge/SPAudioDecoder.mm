@@ -27,6 +27,7 @@ static const int kOutSampleRate = 48000;
 
     int _swrInFmt;
     int _swrInRate;
+    int _swrEffRate;
     AVChannelLayout _swrInLayout;
     AVChannelLayout _outLayout;
     int _outChannels;
@@ -48,6 +49,8 @@ static const int kOutSampleRate = 48000;
         _convertBufCapacity = 0;
         _swrInFmt = AV_SAMPLE_FMT_NONE;
         _swrInRate = 0;
+        _swrEffRate = 0;
+        _contentRateScale = 1.0;
         _swrInLayout = {};
         _outLayout = {};
         _outChannels = 0;
@@ -104,6 +107,7 @@ static const AVChannelLayout *spDecoderDownmixRequest(enum AVCodecID id, const A
 - (int)setupWithCodecParameters:(const AVCodecParameters *)par
               outputChannelMask:(uint64_t)outputChannelMask {
     [self shutdown];
+    _contentRateScale = 1.0;
 
     av_channel_layout_uninit(&_outLayout);
     if (outputChannelMask == 0 || av_channel_layout_from_mask(&_outLayout, outputChannelMask) < 0) {
@@ -146,6 +150,7 @@ static const AVChannelLayout *spDecoderDownmixRequest(enum AVCodecID id, const A
     if (!_swr) return -6;
     _swrInFmt = _ctx->sample_fmt;
     _swrInRate = (int)_inSampleRate;
+    _swrEffRate = (int)_inSampleRate;
     if (av_channel_layout_copy(&_swrInLayout, &_ctx->ch_layout) < 0) return -7;
 
     _convertBufCapacity = 8192;
@@ -212,8 +217,9 @@ static const AVChannelLayout *spDecoderDownmixRequest(enum AVCodecID id, const A
             if (_frame->decode_error_flags) ++_lastErrorFlaggedFrames; else ++_lastCleanFrames;
             if (_md5Valid) [self md5FeedFrame:_frame];
 
+            const int effRate = [self effectiveRateFor:_frame->sample_rate];
             if (!_swr || _frame->format != _swrInFmt ||
-                _frame->sample_rate != _swrInRate ||
+                _frame->sample_rate != _swrInRate || effRate != _swrEffRate ||
                 av_channel_layout_compare(&_frame->ch_layout, &_swrInLayout) != 0) {
 
                 while (_swr) {
@@ -225,7 +231,7 @@ static const AVChannelLayout *spDecoderDownmixRequest(enum AVCodecID id, const A
                     if (n < _convertBufCapacity) break;
                 }
                 if (_swr) swr_free(&_swr);
-                _swr = [self makeSwrForFormat:_frame->format rate:_frame->sample_rate
+                _swr = [self makeSwrForFormat:_frame->format rate:effRate
                                        layout:&_frame->ch_layout];
                 if (!_swr) {
 
@@ -234,14 +240,15 @@ static const AVChannelLayout *spDecoderDownmixRequest(enum AVCodecID id, const A
                 }
                 _swrInFmt = _frame->format;
                 _swrInRate = _frame->sample_rate;
+                _swrEffRate = effRate;
                 if (av_channel_layout_copy(&_swrInLayout, &_frame->ch_layout) < 0) {
                     swr_free(&_swr);
                     av_frame_unref(_frame);
                     continue;
                 }
                 if (spDebug()) {
-                    SPLOG(@"[Audio] 轨内格式变化 → 重建重采样器 fmt=%d rate=%d ch=%d",
-                          _frame->format, _frame->sample_rate,
+                    SPLOG(@"[Audio] 轨内格式变化 → 重建重采样器 fmt=%d rate=%d（实际输入 %d）ch=%d",
+                          _frame->format, _frame->sample_rate, effRate,
                           _frame->ch_layout.nb_channels);
                 }
             }
@@ -320,11 +327,22 @@ static const AVChannelLayout *spDecoderDownmixRequest(enum AVCodecID id, const A
     }
 }
 
+- (void)setContentRateScale:(double)scale {
+    _contentRateScale = (scale >= 0.5 && scale <= 2.0) ? scale : 1.0;
+}
+
+- (int)effectiveRateFor:(int)declaredRate {
+    if (_contentRateScale == 1.0 || declaredRate <= 0) return declaredRate;
+    const long r = lround((double)declaredRate / _contentRateScale);
+    return r > 0 ? (int)r : declaredRate;
+}
+
 - (void)shutdown {
     if (_swr) { swr_free(&_swr); }
     av_channel_layout_uninit(&_swrInLayout);
     _swrInFmt = AV_SAMPLE_FMT_NONE;
     _swrInRate = 0;
+    _swrEffRate = 0;
     if (_convertBuf) { av_free(_convertBuf); _convertBuf = nullptr; }
     if (_frame) { av_frame_free(&_frame); }
     if (_ctx) { avcodec_free_context(&_ctx); }

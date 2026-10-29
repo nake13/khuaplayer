@@ -14,19 +14,44 @@ final class CaptionTranscriber {
         var words: [CaptionWord]
     }
 
-    enum TranscriberError: Error {
+    enum TranscriberError: LocalizedError {
         case unsupportedLocale
         case assetUnavailable
         case audioFormat
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupportedLocale: return NSLocalizedString("captions.error.speechUnsupported", comment: "")
+            case .assetUnavailable: return NSLocalizedString("captions.error.speechModelUnavailable", comment: "")
+            case .audioFormat: return NSLocalizedString("captions.error.speechAudioFormat", comment: "")
+            }
+        }
     }
 
     let locale: Locale
     private var analyzerFormat: AVAudioFormat?
     private var reservation: CaptionSpeechReservations.Lease?
+    // Every backend call is bounded: the reservation manager serializes them, so
+    // one hung AssetInventory call would otherwise block every later speech task.
+    // A timed-out listing reads as empty (nothing is claimed or released from
+    // it); a timed-out release is abandoned and reclaimed as stale later.
     private static let reservations = CaptionSpeechReservations(backend: .init(
-        reserved: { await AssetInventory.reservedLocales },
-        reserve: { try await AssetInventory.reserve(locale: $0) },
-        release: { _ = await AssetInventory.release(reservedLocale: $0) }))
+        reserved: {
+            (try? await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) {
+                await AssetInventory.reservedLocales
+            }) ?? []
+        },
+        reserve: { locale in
+            try await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) {
+                try await AssetInventory.reserve(locale: locale)
+            }
+        },
+        release: { locale in
+            _ = try? await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) {
+                await AssetInventory.release(reservedLocale: locale)
+            }
+        },
+        capacity: { AssetInventory.maximumReservedLocales }))
     private let inputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000,
                                             channels: 1, interleaved: true)!
 
@@ -34,16 +59,16 @@ final class CaptionTranscriber {
         self.locale = locale
     }
 
-    static func supportedLocales() async -> [Locale] {
-        await SpeechTranscriber.supportedLocales
+    static func supportedLocales() async throws -> [Locale] {
+        try await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) { await SpeechTranscriber.supportedLocales }
     }
 
-    static func installedLocales() async -> [Locale] {
-        await SpeechTranscriber.installedLocales
+    static func installedLocales() async throws -> [Locale] {
+        try await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) { await SpeechTranscriber.installedLocales }
     }
 
-    static func isSupported(_ locale: Locale) async -> Bool {
-        await supportedLocales().contains { $0.identifier == locale.identifier }
+    static func isSupported(_ locale: Locale) async throws -> Bool {
+        try await supportedLocales().contains { $0.identifier == locale.identifier }
     }
 
     private func makeTranscriber() -> SpeechTranscriber {
@@ -72,38 +97,85 @@ final class CaptionTranscriber {
 
     private func prepareAssets(progress: @escaping @Sendable (Double) -> Void) async throws {
         try Task.checkCancellation()
-        guard await Self.isSupported(locale) else { throw TranscriberError.unsupportedLocale }
+        guard try await Self.isSupported(locale) else { throw TranscriberError.unsupportedLocale }
         try Task.checkCancellation()
         if reservation == nil { reservation = try await Self.reservations.acquire(locale) }
         try Task.checkCancellation()
         let t = makeTranscriber()
-        if let req = try await AssetInventory.assetInstallationRequest(supporting: [t]) {
-            let poll = Task {
-                while !Task.isCancelled {
-                    progress(req.progress.fractionCompleted)
-                    try? await Task.sleep(for: .milliseconds(500))
-                }
+        let module = t
+        let request = try await CaptionServiceGuard.retryingOnce {
+            try await CaptionServiceGuard.withTimeout(60) {
+                try await AssetInventory.assetInstallationRequest(supporting: [module])
             }
-            do {
+        }
+        if let req = request {
+            // Announce the download synchronously before it starts: the caller's
+            // stop decision must not depend on when the first poll tick lands.
+            progress(0)
+            // The watchdog doubles as the progress poller. A download whose
+            // progress does not move for stallSeconds is treated as a lost
+            // network rather than waited on forever; the system keeps the
+            // partial download, so a retry resumes it.
+            try await CaptionServiceGuard.race({
                 try await withTaskCancellationHandler {
                     try Task.checkCancellation()
                     try await req.downloadAndInstall()
                 } onCancel: {
                     req.progress.cancel()
                 }
-            } catch {
-                poll.cancel()
-                await poll.value
-                throw error
-            }
-            poll.cancel()
-            await poll.value
+            }, watchdog: {
+                var last = -1.0
+                var lastChange = CaptionServiceGuard.clock.now
+                while !Task.isCancelled {
+                    let fraction = req.progress.fractionCompleted
+                    progress(fraction)
+                    if fraction != last { last = fraction; lastChange = CaptionServiceGuard.clock.now }
+                    else if CaptionServiceGuard.clock.now - lastChange > .seconds(Self.stallSeconds) { return CaptionDownloadStalled() }
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return nil }
+                }
+                return nil
+            })
             try Task.checkCancellation()
             progress(1)
         }
-        analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t])
+        let format = try await CaptionServiceGuard.retryingOnce {
+            try await CaptionServiceGuard.withTimeout(CaptionServiceGuard.queryTimeout) {
+                CaptionUncheckedBox(await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]))
+            }
+        }
+        analyzerFormat = format.value
         try Task.checkCancellation()
         if analyzerFormat == nil { throw TranscriberError.assetUnavailable }
+    }
+
+    /// No progress for this long during a model download means the network is gone.
+    static let stallSeconds = 180
+
+    /// One analysis window with a deadline and a single retry. A crashed or hung
+    /// speech service can leave the result stream open forever; a fresh analyzer
+    /// usually works once the service restarts. The deadline is generous: real
+    /// analysis runs many times faster than real time.
+    func transcribeReliably(pcm16k: Data, startSeconds: Double, segmentBase: Int) async throws -> [Segment] {
+        let audioSeconds = Double(pcm16k.count / 2) / 16000
+        let limit = 120 + 2 * audioSeconds
+        nonisolated(unsafe) let me = self
+        var retried = false
+        while true {
+            do {
+                return try await CaptionServiceGuard.withTimeout(limit) {
+                    try await me.transcribe(pcm16k: pcm16k, startSeconds: startSeconds, segmentBase: segmentBase)
+                }
+            } catch where !retried && !Task.isCancelled && Self.isRetryable(error) {
+                retried = true
+                if spDebugEnabled { NSLog("[Captions] 转录窗口失败，换新分析器重试一次：%@", "\(error)") }
+            }
+        }
+    }
+
+    private static func isRetryable(_ error: Error) -> Bool {
+        if CaptionServiceGuard.isTransient(error) { return true }
+        let ns = error as NSError
+        return ns.domain == "SFSpeechErrorDomain" && ns.code == 1 // internal service error
     }
 
     /// Transcribe mono 16 kHz Int16 PCM. startSeconds is the first sample's
@@ -263,84 +335,6 @@ private final class CaptionCancellationCleanup: @unchecked Sendable {
     }
 }
 
-// MARK: - On-demand language detection
-@available(macOS 26.0, *)
-enum CaptionLanguageProbe {
-    /// Run one installed model per candidate language over the same audio sample.
-    /// Select the highest duration-weighted mean confidence, not total confidence
-    /// or covered duration. Return nil when no usable words are recognized.
-    static func detect(pcm16k: Data, startSeconds: Double, candidates: [Locale],
-                       progress: @escaping @Sendable (Double) -> Void) async throws -> (locale: Locale, confidence: Double)? {
-        try Task.checkCancellation()
-        let langs = Self.onePerLanguage(candidates)
-        var best: (Locale, Double)? = nil
-        if spDebugEnabled { NSLog("[Captions] 语音语言检测候选：%@", langs.map(\.identifier).joined(separator: " ")) }
-        for (i, loc) in langs.enumerated() {
-            try Task.checkCancellation()
-            let t = CaptionTranscriber(locale: loc)
-            let wall = Date()
-            do {
-                try await t.prepare { fraction in
-                    guard fraction.isFinite else { return }
-                    progress((Double(i) + min(1, max(0, fraction)) * 0.5) / Double(langs.count))
-                }
-                let segs = try await t.transcribe(pcm16k: pcm16k, startSeconds: startSeconds, segmentBase: 0)
-                await t.close()
-                let score = Self.score(segs)
-                if spDebugEnabled {
-                    NSLog("[Captions]   候选 %@：置信分 %.2f，%.1fs", loc.identifier, score, Date().timeIntervalSince(wall))
-                }
-                if best == nil || score > best!.1 { best = (loc, score) }
-            } catch {
-                await t.close()
-                if error is CancellationError { throw error }
-                try Task.checkCancellation()
-                if spDebugEnabled { NSLog("[Captions]   候选 %@ 失败：%@", loc.identifier, error.localizedDescription) }
-            }
-            progress(Double(i + 1) / Double(langs.count))
-        }
-        try Task.checkCancellation()
-        guard let b = best, b.1 > 0 else { return nil }
-        return (b.0, b.1)
-    }
-
-    /// Keep one locale per language, preferring the user's region, then a common variant.
-    static func onePerLanguage(_ candidates: [Locale]) -> [Locale] {
-        let preferred = ["en_US", "zh_CN", "yue_CN", "ja_JP", "ko_KR", "es_ES", "fr_FR", "de_DE", "it_IT", "pt_BR"]
-        let region = Locale.current.region?.identifier
-        var byLang: [String: [Locale]] = [:]
-        var order: [String] = []
-        for c in candidates {
-            let lang = c.language.languageCode?.identifier ?? c.identifier
-            if byLang[lang] == nil { order.append(lang) }
-            byLang[lang, default: []].append(c)
-        }
-        return order.compactMap { lang in
-            let vs = byLang[lang]!
-            return vs.first { $0.region?.identifier == region }
-                ?? vs.first { preferred.contains($0.identifier) }
-                ?? vs.sorted { $0.identifier < $1.identifier }.first
-        }
-    }
-
-    /// Duration-weighted mean confidence over valid words. Fewer than three seconds
-    /// of usable evidence returns zero; this is not a voice-activity detector.
-    static func score(_ segs: [CaptionTranscriber.Segment]) -> Double {
-        var weighted = 0.0, dur = 0.0
-        for s in segs {
-            for w in s.words {
-                guard CaptionSpeechTiming.validRange(start: w.start, end: w.end),
-                      w.confidence.isFinite, (0...1).contains(w.confidence),
-                      !w.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                let d = w.end - w.start
-                weighted += w.confidence * d
-                dur += d
-            }
-        }
-        return dur >= 3 && dur.isFinite && weighted.isFinite ? weighted / dur : 0
-    }
-}
-
 enum CaptionSpeechTiming {
     static func validRange(start: Double, end: Double) -> Bool {
         start.isFinite && end.isFinite && start >= 0 && end > start
@@ -353,4 +347,11 @@ enum CaptionSpeechTiming {
         guard value.isFinite, value >= 0, value < Double(Int64.max) else { return nil }
         return Int64(value)
     }
+}
+
+/// Carries a non-Sendable system value (an AVAudioFormat) out of a guarded call.
+/// It is created once and only read after the call returns.
+struct CaptionUncheckedBox<V>: @unchecked Sendable {
+    let value: V
+    init(_ value: V) { self.value = value }
 }
