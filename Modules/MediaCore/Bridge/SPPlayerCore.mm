@@ -591,6 +591,7 @@ static bool spFlacNativeMd5Wanted(const AVCodecParameters *par, spresil::FlacStr
     BOOL _subtitleIsSRT;
     BOOL _subtitleIsMovText;
     BOOL _subtitleIsVTT;
+    BOOL _subtitleIsPGS;
     AVRational _subtitleTimeBase;
     int _subReadOrder;
 
@@ -1038,6 +1039,7 @@ static bool spFlacNativeMd5Wanted(const AVCodecParameters *par, spresil::FlacStr
     std::vector<AVPacket *> _preludeAudioOverflow;
 
     bool _reorderContainerSuspect;
+    bool _reorderEqualPtsVotes;
     int _reorderSuspectStreak;
     std::atomic<bool> _reorderCheckDone;
     NSData *_reorderProbePkt;
@@ -1238,7 +1240,7 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (self->_openGeneration.load() != gen) return;
             double pos = self->_position;
-            SPLOG(@"[Core] 坏重排封装（B 帧深度=%d + 容器无 ctts）→ 软解重开 @%.1fs", hb, pos);
+            SPLOG(@"[Core] 坏重排封装（B 帧深度=%d + 容器无显示时间戳）→ 软解重开 @%.1fs", hb, pos);
             self->_pendingForceSW = YES;
             self->_pendingRestampSeq = YES;
             self->_pendingForceSWPath = path;
@@ -1340,6 +1342,7 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _coarseReanchorGen = -1;
         _coarseAnchorCandidateUs = 0;
         _reorderContainerSuspect = false;
+        _reorderEqualPtsVotes = false;
         _reorderSuspectStreak = 0;
         _reorderCheckDone.store(true);
         _sessionRestampSeq = false;
@@ -1774,11 +1777,12 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
     }
 
     {
+
         std::string cn = _demuxer->containerName();
         _reorderContainerSuspect =
             !_sessionRestampSeq &&
-            (cn.find("mp4") != std::string::npos || cn.find("mov") != std::string::npos) &&
             (par->codec_id == AV_CODEC_ID_H264 || par->codec_id == AV_CODEC_ID_HEVC);
+        _reorderEqualPtsVotes = cn.find("mp4") != std::string::npos || cn.find("mov") != std::string::npos;
         _reorderSuspectStreak = 0;
         _reorderCheckDone.store(!_reorderContainerSuspect);
         _reorderProbeCodec = par->codec_id;
@@ -2322,6 +2326,7 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _subtitleIsSRT = NO;
         _subtitleIsMovText = NO;
         _subtitleIsVTT = NO;
+        _subtitleIsPGS = NO;
         _audioActive = NO;
         return kSPPrepErrOpenCancelled;
     }
@@ -2609,8 +2614,11 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         if (dispTarget > durUs - 2 * _frameIntervalUs) {
             dispTarget = MAX((int64_t)0, durUs - 2 * _frameIntervalUs);
         }
-        _seekDisplayTargetUs.set(dispTarget);
-        _catchUpTargetUs.set(dispTarget);
+
+        if (!audioOnly) {
+            _seekDisplayTargetUs.set(dispTarget);
+            _catchUpTargetUs.set(dispTarget);
+        }
         _audioTrimTargetUs.set(dispTarget);
         _seekReqWallUs.store(spNowUs());
         if (spDebug()) SPLOG(@"[Core] 续播起点 %.2fs（折叠进打开流程）", startSec);
@@ -2649,6 +2657,7 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _subtitleIsSRT = (spar->codec_id == AV_CODEC_ID_SUBRIP);
         _subtitleIsMovText = (spar->codec_id == AV_CODEC_ID_MOV_TEXT);
         _subtitleIsVTT = (spar->codec_id == AV_CODEC_ID_WEBVTT);
+        _subtitleIsPGS = (spar->codec_id == AV_CODEC_ID_HDMV_PGS_SUBTITLE);
         _subtitleTimeBase = ctx->streams[_subtitleStreamIndex]->time_base;
         _subReadOrder = 0;
 
@@ -2666,7 +2675,8 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         if (spDebug()) {
             SPLOG(@"[Core] 字幕轨: %@", _subtitleIsSRT ? @"SRT"
                   : (_subtitleIsMovText ? @"mov_text"
-                  : (_subtitleIsVTT ? @"WebVTT" : @"ASS(流式)")));
+                  : (_subtitleIsVTT ? @"WebVTT"
+                  : (_subtitleIsPGS ? @"PGS(位图)" : @"ASS(流式)"))));
         }
     } else if (spDebug()) {
         SPLOG(@"[Core] 字幕轨: 无");
@@ -2879,6 +2889,13 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
             _audioClockBaseUs = startUs;
 
             _audioBasePlayedFrames = _audioOutput.ringHeadFrame;
+
+            if (!_audioOnlySession.load()) {
+                _audioSegmentStartFrames = _audioBasePlayedFrames;
+                _coarseAnchorCandidateUs = startUs;
+                _coarseAnchorPendingGen = 0;
+                [self adoptRingStartAnchorIfPublished];
+            }
         }
     }
     if (_audioActive && _audioOutput) [_audioOutput start];
@@ -3420,7 +3437,8 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
         _state == SPPlayerStateFailed) {
         return;
     }
-    double clamped = MAX(0.0, MIN(seconds, _duration));
+
+    double clamped = MAX(0.0, _duration > 0 ? MIN(seconds, _duration) : seconds);
 
     clamped = [self resilientSnapSeekSeconds:clamped forward:forward];
     int64_t us = (int64_t)(clamped * 1e6);
@@ -3480,6 +3498,11 @@ static BOOL spProbeStreamEmitsBFrames(NSString *path) {
     } else if (wasPaused) {
         [self armPausedSeekPresentation];
     }
+}
+
+- (void)rearmPausedSeekPresentationIfStalled {
+    if (_state != SPPlayerStatePaused || !_seekPending.load() || _seekFramePending.load()) return;
+    if (_displayLink && _displayLink.paused) [self armPausedSeekPresentation];
 }
 
 - (void)armPausedSeekPresentation {
@@ -4083,10 +4106,30 @@ static BOOL spThumbsEnabled(void) {
         });
     };
 
+    void (^committed)(BOOL) = ^(BOOL ok) {
+        if (self->_subLoadGen.load() != loadGen) {
+            if (completion) completion(NO);
+            return;
+        }
+        if (!ok) {
+            reject(NSLocalizedString(@"subtitle.load.reason.noEvents", nil));
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(self->_subSwitchMtx);
+            self->_subtitleActive = NO;
+            self->_currentSubtitleTrackPub = -1;
+        }
+        [self refreshSubtitleDisplay];
+        if (completion) completion(YES);
+    };
+
+    const BOOL bitmapSubtitle = [pathCopy.pathExtension.lowercaseString isEqualToString:@"sup"];
+
     dispatch_async(dispatch_get_global_queue(
                        silent ? QOS_CLASS_UTILITY : QOS_CLASS_USER_INITIATED, 0), ^{
 
-        const unsigned long long kSubCap = 32ull * 1024 * 1024;
+        const unsigned long long kSubCap = (bitmapSubtitle ? 256ull : 32ull) * 1024 * 1024;
         NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:pathCopy error:nil];
 
         if (!attrs || ![attrs[NSFileType] isEqual:NSFileTypeRegular]) {
@@ -4097,9 +4140,10 @@ static BOOL spThumbsEnabled(void) {
         }
         unsigned long long fileSize = [attrs[NSFileSize] unsignedLongLongValue];
         if (fileSize > kSubCap) {
-            SPLOG(@"[Core] 外挂字幕 %lluMB 超过 32MB 上限，拒绝加载: %@",
-                  fileSize >> 20, pathCopy.lastPathComponent);
-            reject(NSLocalizedString(@"subtitle.load.reason.tooLarge", nil));
+            SPLOG(@"[Core] 外挂字幕 %lluMB 超过 %lluMB 上限，拒绝加载: %@",
+                  fileSize >> 20, kSubCap >> 20, pathCopy.lastPathComponent);
+            reject(bitmapSubtitle ? NSLocalizedString(@"subtitle.load.reason.tooLargeBitmap", nil)
+                                  : NSLocalizedString(@"subtitle.load.reason.tooLarge", nil));
             return;
         }
 
@@ -4109,6 +4153,16 @@ static BOOL spThumbsEnabled(void) {
         if (!data || data.length > kSubCap) {
             SPLOG(@"[Core] 外挂字幕读取失败或超限，拒绝加载: %@", pathCopy.lastPathComponent);
             reject(NSLocalizedString(@"subtitle.load.reason.unreadable", nil));
+            return;
+        }
+        if (bitmapSubtitle) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self->_subLoadGen.load() != loadGen) {
+                    if (completion) completion(NO);
+                    return;
+                }
+                [self->_subtitleRenderer loadBitmapSubtitleData:data completion:committed];
+            });
             return;
         }
 
@@ -4154,24 +4208,7 @@ static BOOL spThumbsEnabled(void) {
                 return;
             }
 
-            [self->_subtitleRenderer loadSubtitleText:text completion:^(BOOL ok) {
-                if (self->_subLoadGen.load() != loadGen) {
-                    if (completion) completion(NO);
-                    return;
-                }
-                if (!ok) {
-                    reject(NSLocalizedString(@"subtitle.load.reason.noEvents", nil));
-                    return;
-                }
-
-                {
-                    std::lock_guard<std::mutex> lk(self->_subSwitchMtx);
-                    self->_subtitleActive = NO;
-                    self->_currentSubtitleTrackPub = -1;
-                }
-                [self refreshSubtitleDisplay];
-                if (completion) completion(YES);
-            }];
+            [self->_subtitleRenderer loadSubtitleText:text completion:committed];
         });
     });
     return YES;
@@ -4648,7 +4685,8 @@ static constexpr double kSPResumeKeyframeMaxBackSec = 5.0;
     const int64_t pts = kp->pts != AV_NOPTS_VALUE ? kp->pts : kp->dts;
     const AVRational tb = _demuxer->streams()[_videoStreamIndex].timeBase;
     if (pts == AV_NOPTS_VALUE || tb.num <= 0 || tb.den <= 0) return;
-    const double kfSec = (av_rescale_q(pts, tb, AV_TIME_BASE_Q) - _demuxer->timelineOriginUs()) / 1e6;
+
+    const double kfSec = av_rescale_q(pts, tb, AV_TIME_BASE_Q) / 1e6;
     const double target = _preludeStartSeconds;
 
     if (kfSec > target || target - kfSec > kSPResumeKeyframeMaxBackSec) return;
@@ -4872,6 +4910,7 @@ static constexpr double kSPResumeKeyframeMaxBackSec = 5.0;
     _subtitleIsSRT = NO;
     _subtitleIsMovText = NO;
     _subtitleIsVTT = NO;
+    _subtitleIsPGS = NO;
     [_decoder shutdown];
     if (_videoParCopy) avcodec_parameters_free(&_videoParCopy);
     if (_thumbVideoPar) avcodec_parameters_free(&_thumbVideoPar);
@@ -4929,7 +4968,7 @@ static NSString *spLangDisplayName(const std::string &lang) {
             }
             [alist addObject:@{@"index": @(si.index),
                                @"title": [parts componentsJoinedByString:@" · "]}];
-        } else if (si.type == AVMEDIA_TYPE_SUBTITLE && si.isTextSubtitle) {
+        } else if (si.type == AVMEDIA_TYPE_SUBTITLE && (si.isTextSubtitle || si.isPgsSubtitle)) {
             _subTrackMeta[si.index] = { (int)s->codecpar->codec_id, s->time_base };
             if ((s->codecpar->codec_id == AV_CODEC_ID_ASS ||
                  s->codecpar->codec_id == AV_CODEC_ID_SSA) &&
@@ -4937,9 +4976,16 @@ static NSString *spLangDisplayName(const std::string &lang) {
                 subPriv[@(si.index)] = [NSData dataWithBytes:s->codecpar->extradata
                                                       length:(NSUInteger)s->codecpar->extradata_size];
             }
-            [slist addObject:@{@"index": @(si.index),
-                               @"title": title ?: lang ?:
-                                   [NSString stringWithFormat:NSLocalizedString(@"track.subtitleFmt", nil), slist.count + 1]}];
+            NSString *name = title ?: lang ?:
+                [NSString stringWithFormat:NSLocalizedString(@"track.subtitleFmt", nil), slist.count + 1];
+            if (si.isPgsSubtitle) {
+
+                [slist addObject:@{@"index": @(si.index),
+                                   @"title": [name stringByAppendingString:@" · PGS"],
+                                   @"bitmap": @YES}];
+            } else {
+                [slist addObject:@{@"index": @(si.index), @"title": name}];
+            }
         }
     }
     _subTrackPrivate = subPriv;
@@ -5273,7 +5319,7 @@ static void spAudioRecoveryTrial(const SPAudioRecoveryRequest &req, const std::a
     req->openGen = openGen;
     req->seekGen = _generation.load();
     req->failUs = failUs;
-    req->failSec = failUs >= 0 ? MAX(0.0, (failUs - _timelineOriginUs) / 1e6) : 0.0;
+    req->failSec = failUs >= 0 ? MAX(0.0, failUs / 1e6) : 0.0;
     req->neverVoiced = _audioSessionPcmFrames.load() == 0;
     for (const auto &kv : _audioParCopies) {
         const int idx = kv.first;
@@ -5401,6 +5447,7 @@ static void spAudioRecoveryTrial(const SPAudioRecoveryRequest &req, const std::a
         _subtitleIsSRT = (cid == AV_CODEC_ID_SUBRIP);
         _subtitleIsMovText = (cid == AV_CODEC_ID_MOV_TEXT);
         _subtitleIsVTT = (cid == AV_CODEC_ID_WEBVTT);
+        _subtitleIsPGS = (cid == AV_CODEC_ID_HDMV_PGS_SUBTITLE);
         _subReadOrder = 0;
         std::unordered_set<uint64_t>().swap(_subSeenEvents);
         _subCueBytes = 0;
@@ -5454,12 +5501,7 @@ static void spAudioRecoveryTrial(const SPAudioRecoveryRequest &req, const std::a
     if (!utf8) return;
     [_subtitleRenderer processChunk:(const uint8_t *)utf8 length:strlen(utf8)
                               ptsUs:startUs durationUs:durationUs];
-    if (!_subtitleRefreshPending.exchange(true)) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self->_subtitleRefreshPending.store(false);
-            [self refreshSubtitleDisplay];
-        });
-    }
+    [self scheduleSubtitleRefresh];
 }
 
 - (void)endGeneratedSubtitleTrack {
@@ -5513,6 +5555,15 @@ static void spAudioRecoveryTrial(const SPAudioRecoveryRequest &req, const std::a
     return spShouldAdmitCaptionBackgroundWork(s);
 }
 
+- (void)scheduleSubtitleRefresh {
+    if (!_subtitleRefreshPending.exchange(true)) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_subtitleRefreshPending.store(false);
+            [self refreshSubtitleDisplay];
+        });
+    }
+}
+
 - (void)refreshSubtitleDisplay {
     if (_state != SPPlayerStatePlaying && _lastFrameBuffer) {
 
@@ -5526,6 +5577,15 @@ static void spAudioRecoveryTrial(const SPAudioRecoveryRequest &req, const std::a
 
 - (void)decodeSubtitlePacket:(AVPacket *)pkt {
     if (pkt->size <= 0) return;
+    if (_subtitleIsPGS) {
+
+        const int64_t ts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
+        const int64_t ptsUs = ts != AV_NOPTS_VALUE
+            ? av_rescale_q(ts, _subtitleTimeBase, AV_TIME_BASE_Q) : INT64_MIN;
+        [_subtitleRenderer processBitmapPacket:pkt->data length:(size_t)pkt->size ptsUs:ptsUs];
+        [self scheduleSubtitleRefresh];
+        return;
+    }
     if (_subCapExceeded) return;
     const uint8_t *data = pkt->data;
     NSUInteger len = (NSUInteger)pkt->size;
@@ -5573,12 +5633,7 @@ static void spAudioRecoveryTrial(const SPAudioRecoveryRequest &req, const std::a
                                   ptsUs:startUs durationUs:durUs];
     }
 
-    if (!_subtitleRefreshPending.exchange(true)) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self->_subtitleRefreshPending.store(false);
-            [self refreshSubtitleDisplay];
-        });
-    }
+    [self scheduleSubtitleRefresh];
 }
 
 - (NSString *)plainTextToAssDialogue:(NSString *)packet {
@@ -5751,6 +5806,11 @@ static void spApplyDecodeQoS() {
 
             [self drainSessionQueuesForSeek];
 
+            {
+                std::lock_guard<std::mutex> lk(_subSwitchMtx);
+                if (_subtitleActive && _subtitleIsPGS) [_subtitleRenderer bitmapStreamDiscontinuity];
+            }
+
             if (waitIfSuperseded(seekGen)) continue;
 
             std::function<bool()> seekAbort = [&] {
@@ -5775,12 +5835,15 @@ static void spApplyDecodeQoS() {
                     const int64_t og = _openGeneration.load(std::memory_order_acquire);
                     const double snapSec = snapUs / 1e6;
                     __weak SPPlayerCore *weakSelf = self;
+
+                    const int64_t snapSeekGen = seekGen;
                     dispatch_async(dispatch_get_main_queue(), ^{
                         SPPlayerCore *s = weakSelf;
-                        if (!s || s->_openGeneration.load(std::memory_order_acquire) != og || s->_seekMailbox.peek()) return;
+                        if (!s || !spPlayerSeekCallbackIsCurrent(og, s->_openGeneration.load(std::memory_order_acquire),
+                                                                 snapSeekGen, s->_generation.load())) return;
                         [s seekTo:snapSec precise:YES];
+                        [s notifySkippedMissingFrom:snapUs to:seekUs afterSeek:YES];
                     });
-                    [self notifySkippedMissingFrom:snapUs to:seekUs afterSeek:YES];
                 }
             }
 
@@ -6079,13 +6142,18 @@ static void spApplyDecodeQoS() {
             }
 
             if (!_reorderCheckDone.load(std::memory_order_relaxed)) {
-                if (pkt->pts == AV_NOPTS_VALUE || pkt->dts == AV_NOPTS_VALUE) {
+                const bool hasPts = pkt->pts != AV_NOPTS_VALUE, hasDts = pkt->dts != AV_NOPTS_VALUE;
 
-                } else if (pkt->pts != pkt->dts) {
+                const bool vote = hasDts && (!hasPts || (_reorderEqualPtsVotes && pkt->pts == pkt->dts));
+
+                const bool cleared = hasPts && ((hasDts && pkt->pts != pkt->dts) || !_reorderEqualPtsVotes);
+                if (cleared) {
                     _reorderCheckDone.store(true);
 
                     _reorderProbePkt = nil;
                     _reorderProbeExtra = nil;
+                } else if (!vote) {
+
                 } else if (++_reorderSuspectStreak >= 48) {
                     _reorderCheckDone.store(true);
                     [self scheduleBrokenReorderProbe];
@@ -6168,6 +6236,8 @@ static void spApplyDecodeQoS() {
         dispatch_async(dispatch_get_main_queue(), ^{ [self tryPresentFirstFrame]; });
     } else if (_seekFramePending.load()) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self tryPresentSeekFrame]; });
+    } else if (_seekPending.load() && _paused.load()) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self rearmPausedSeekPresentationIfStalled]; });
     }
     return PushResult::Pushed;
 }
@@ -6193,6 +6263,8 @@ static void spApplyDecodeQoS() {
         dispatch_async(dispatch_get_main_queue(), ^{ [self tryPresentFirstFrame]; });
     } else if (_seekFramePending.load()) {
         dispatch_async(dispatch_get_main_queue(), ^{ [self tryPresentSeekFrame]; });
+    } else if (_seekPending.load() && _paused.load()) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self rearmPausedSeekPresentationIfStalled]; });
     }
     return PushResult::Pushed;
 }
@@ -7699,11 +7771,13 @@ static void spApplyDecodeQoS() {
                     const bool localJump = audioLocalNextUs < 0 ||
                         (contentUs >= audioLocalNextUs ? (uint64_t)contentUs - (uint64_t)audioLocalNextUs
                                                        : (uint64_t)audioLocalNextUs - (uint64_t)contentUs) > 40000ULL;
+
+                    const bool headEarly = delta < 0 && _audioRingStartGen.load(std::memory_order_relaxed) != tp.gen;
                     if (audioOutlierRun > 0) {
                         audioOutlierRun--;
                         contentUs = _audioNextPtsUs;
                         delta = 0;
-                    } else if ((delta > 40000 || delta < -40000) && localJump) {
+                    } else if ((delta > 40000 || delta < -40000) && localJump && !headEarly) {
                         int idx = 0, found = -1;
                         const int64_t lo = _audioNextPtsUs - 40000, hi = _audioNextPtsUs + 2000000;
                         const int64_t jumpedUs = contentUs;
@@ -8053,13 +8127,18 @@ static void spApplyDecodeQoS() {
         if (px.width <= 0 || px.height <= 0) return;
         _lastViewportPx = px;
     }
+
+    const CGRect pictureRect = [_renderer pictureRectInViewport:_lastViewportPx
+                                                     codedWidth:_videoWidth
+                                                    codedHeight:_videoHeight];
     id<MTLTexture> subTex = [_subtitleRenderer textureForTime:ptsUs
                                                 viewportWidth:(int)_lastViewportPx.width
-                                               viewportHeight:(int)_lastViewportPx.height];
+                                               viewportHeight:(int)_lastViewportPx.height
+                                                  pictureRect:pictureRect];
     if (subTex) {
         _renderer.subtitleTexture = subTex;
-        CGPoint o = _subtitleRenderer.textureOrigin;
-        _renderer.subtitleRect = CGRectMake(o.x, o.y, subTex.width, subTex.height);
+
+        _renderer.subtitleRect = _subtitleRenderer.textureRect;
     } else if (_renderer.subtitleTexture) {
         _renderer.subtitleTexture = nil;
     }
@@ -8325,10 +8404,16 @@ static void spApplyDecodeQoS() {
             }
             if (hole) {
 
-                if (_holeHeadGen.load(std::memory_order_acquire) != _generation.load()) [self reanchorClockToPts:ptsUs];
-                if (_seekHoleNotifiedGen != _generation.load()) {
-                    _seekHoleNotifiedGen = _generation.load();
-                    [self notifySkippedMissingFrom:targetUs to:ptsUs afterSeek:YES];
+                const int64_t gen = _generation.load();
+                const bool audioCoversGap = _audioActive && _audioOutput && !_audioClockHandedOff &&
+                    _audioRingStartGen.load(std::memory_order_acquire) == gen &&
+                    _audioRingStartPtsUs.load(std::memory_order_relaxed) <= targetUs + gapTolUs;
+                if (!audioCoversGap) {
+                    if (_holeHeadGen.load(std::memory_order_acquire) != gen) [self reanchorClockToPts:ptsUs];
+                    if (_seekHoleNotifiedGen != gen) {
+                        _seekHoleNotifiedGen = gen;
+                        [self notifySkippedMissingFrom:targetUs to:ptsUs afterSeek:YES];
+                    }
                 }
             }
         }

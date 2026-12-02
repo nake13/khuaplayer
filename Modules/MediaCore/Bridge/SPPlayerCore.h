@@ -188,6 +188,8 @@ NS_SWIFT_UI_ACTOR
 // YES means accepted for background reading and validation. Keep current
 // subtitles until a validated replacement is ready. Errors preserve the old
 // track and notify the delegate. NO means no subtitle renderer is available.
+// A .sup file is parsed as Blu-ray PGS bitmap subtitles (up to 256 MB); any
+// other file is parsed as text subtitles (ASS/SSA/SRT/VTT, up to 32 MB).
 - (BOOL)loadSubtitleFile:(NSString *)path;
 // Silent failure skips delegate error presentation. Completion runs on the
 // main thread; rejected or obsolete generations report failure.
@@ -200,6 +202,8 @@ NS_SWIFT_UI_ACTOR
 
 // Immutable track snapshots prepared off the main thread. Main-thread reads
 // never touch the demuxer. Entries contain container stream index and display title.
+// Bitmap subtitle tracks (Blu-ray PGS) also carry @"bitmap": @YES. They have no
+// readable text, so text consumers such as translation must skip them.
 @property (nonatomic, readonly) NSArray<NSDictionary *> *audioTrackList;
 @property (nonatomic, readonly) NSArray<NSDictionary *> *subtitleTrackList;
 @property (nonatomic, readonly) NSInteger currentAudioTrackIndex;    // -1 means none.

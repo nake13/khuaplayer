@@ -9,13 +9,20 @@
 
 - (void)processChunk:(const uint8_t *)data length:(size_t)len ptsUs:(int64_t)ptsUs durationUs:(int64_t)durationUs;
 
+- (void)processBitmapPacket:(const uint8_t *)data length:(size_t)len ptsUs:(int64_t)ptsUs;
+
+- (void)bitmapStreamDiscontinuity;
+
 - (void)setCodecPrivate:(NSData *)priv;
 
 - (void)loadSubtitleText:(NSString *)text completion:(void (^)(BOOL ok))completion;
 
+- (void)loadBitmapSubtitleData:(NSData *)data completion:(void (^)(BOOL ok))completion;
+
 - (void)invalidatePendingLoads;
 
-- (id<MTLTexture>)textureForTime:(int64_t)us viewportWidth:(int)vw viewportHeight:(int)vh;
+- (id<MTLTexture>)textureForTime:(int64_t)us viewportWidth:(int)vw viewportHeight:(int)vh
+                     pictureRect:(CGRect)pictureRect;
 
 - (void)forceNextSample;
 
@@ -25,7 +32,7 @@
 
 @property (nonatomic, readonly) BOOL hasSubtitles;
 
-@property (nonatomic, readonly) CGPoint textureOrigin;
+@property (nonatomic, readonly) CGRect textureRect;
 
 @property (atomic, copy) void (^publishCallback)(void);
 

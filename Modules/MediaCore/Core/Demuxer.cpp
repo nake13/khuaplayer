@@ -2589,6 +2589,10 @@ static bool isTextSubtitleStream(const AVStream* s) {
     }
 }
 
+static bool isPgsSubtitleStream(const AVStream* s) {
+    return s->codecpar->codec_id == AV_CODEC_ID_HDMV_PGS_SUBTITLE;
+}
+
 void Demuxer::close() {
     dovi_.reset();
     if (openingSource_) openingSource_->openingViewActive.store(false, std::memory_order_release);
@@ -3317,6 +3321,7 @@ void Demuxer::selectStreams() {
     audioStream_ = -1;
     subtitleStream_ = -1;
     int defSub = -1;
+    int defPgsSub = -1;
 
     int defDecVideo = -1, decVideo = -1, defVideo = -1, firstVideo = -1;
     int defDecAudio = -1, decAudio = -1, defAudio = -1, firstAudio = -1;
@@ -3340,6 +3345,8 @@ void Demuxer::selectStreams() {
         } else if (t == AVMEDIA_TYPE_SUBTITLE && isTextSubtitleStream(s)) {
             if (subtitleStream_ < 0) subtitleStream_ = (int)i;
             if (defSub < 0 && isDefault) defSub = (int)i;
+        } else if (t == AVMEDIA_TYPE_SUBTITLE && isPgsSubtitleStream(s)) {
+            if (defPgsSub < 0 && isDefault) defPgsSub = (int)i;
         }
     }
     videoStream_ = defDecVideo >= 0 ? defDecVideo
@@ -3351,6 +3358,7 @@ void Demuxer::selectStreams() {
                  : defAudio >= 0    ? defAudio
                                     : firstAudio;
     if (defSub >= 0) subtitleStream_ = defSub;
+    if (subtitleStream_ < 0) subtitleStream_ = defPgsSub;
 }
 
 void Demuxer::publishAltVideoCandidates() {
@@ -3564,6 +3572,7 @@ void Demuxer::buildStreamInfo(AVStream* s) {
     }
     if (info.type == AVMEDIA_TYPE_SUBTITLE) {
         info.isTextSubtitle = isTextSubtitleStream(s);
+        info.isPgsSubtitle = isPgsSubtitleStream(s);
     }
     streams_.push_back(std::move(info));
 }
@@ -4432,6 +4441,22 @@ int Demuxer::readPacket(AVPacket* pkt) {
         return AVERROR(ESTALE); // No fresh fstat; only the fault-time check sets this latch.
     }
 
+    if (localIO_ && fmtCtx_->pb && !abortIO_.load()) {
+        const uint64_t faults = localIO_->readFaults;
+        if (faults < ioFaultsHandled_) ioFaultsHandled_ = faults;
+        if (faults > ioFaultsHandled_) {
+            fmtCtx_->pb->error = 0;
+            fmtCtx_->pb->eof_reached = 0;
+            const int64_t target = recoverySeekTargetUs();
+            if (target >= 0 && replayFromRecoveryTarget(target, "I/O 故障后清除读错误闩") != RecoveryOutcome::AppliedAndResumed &&
+                localIO_->readFaults != faults) {
+                av_packet_unref(pkt);
+                return AVERROR(EIO);
+            }
+            ioFaultsHandled_ = localIO_->readFaults;
+        }
+    }
+
     int64_t posBefore = fmtCtx_->pb ? avio_tell(fmtCtx_->pb) : 0;
     if (localIO_ && mkvLike_ && resilientRecoveryEnabled_ && !localIO_->contentSuspectEnabled && !mkvContent_.prepareFailed &&
         localIO_->contentGaps.empty() && !growthActive() && mkvContent_.jumps == 0 && !mkvContent_.prepared) {
@@ -4649,7 +4674,9 @@ int Demuxer::readPacket(AVPacket* pkt) {
         if (cur >= 0 && cur < n) {
             const AVIndexEntry* e = avformat_index_get_entry(st, cur);
             if (e && (e->pos == hdrPos || e->pos == pkt->pos)) {
-                if (e->size > 0 && e->size != pkt->size) { contradiction = true; why = "同位置长度不同（索引 " + std::to_string(e->size) + " vs 包 " + std::to_string(pkt->size) + "）"; }
+
+                const bool splitChunk = st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && pkt->size < e->size;
+                if (e->size > 0 && e->size != pkt->size && !splitChunk) { contradiction = true; why = "同位置长度不同（索引 " + std::to_string(e->size) + " vs 包 " + std::to_string(pkt->size) + "）"; }
                 ++cur;
             } else if (e && e->pos < hdrPos) {
                 contradiction = true;
@@ -5572,7 +5599,8 @@ bool Demuxer::mp4PacketGarbage(const AVPacket* pkt) const {
 bool Demuxer::tsSyncAtPos(int64_t pos) {
     bool sync = false;
     withFileReader(path_, [&](const spresil::Reader& read, int64_t fsz) {
-        if (pos < 0 || pos >= fsz) return;
+        if (pos < 0 || fsz <= 0) return;
+        pos = std::min(pos, std::max<int64_t>(0, fsz - 4096));
         auto w = spresil::readSpan(read, pos, (size_t)std::min<int64_t>(4096, fsz - pos));
         sync = !w.empty() && spresil::tsProbeSync(w.data(), w.size(), 16, nullptr, nullptr);
     });

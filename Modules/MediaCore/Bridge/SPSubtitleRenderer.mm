@@ -1,4 +1,5 @@
 #include "SPSubtitleRenderer.h"
+#include "SPPgsSubtitle.hpp"
 #include "SPSubtitleCompositor.hpp"
 #include "SPSubtitleSampleGate.hpp"
 #include "SPSubtitleWatchdogGate.hpp"
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mach/mach_time.h>
+#include <memory>
 #include <os/lock.h>
 #include <vector>
 
@@ -78,6 +80,7 @@ struct AssApi {
     void (*set_fonts)(ASS_Renderer *, const char *, const char *, int, const char *, int);
     void (*set_hinting)(ASS_Renderer *, ASS_Hinting);
     void (*set_margins)(ASS_Renderer *, int, int, int, int);
+    void (*set_use_margins)(ASS_Renderer *, int);
     void (*set_font_scale)(ASS_Renderer *, double);
     void (*set_cache_limits)(ASS_Renderer *, int, int);
     bool ok = false;
@@ -108,7 +111,7 @@ AssApi &assApi() {
         SP_LOAD(process_codec_private); SP_LOAD(process_chunk); SP_LOAD(process_data);
         SP_LOAD(render_frame);
         SP_LOAD(set_frame_size); SP_LOAD(set_storage_size);
-        SP_LOAD(set_fonts); SP_LOAD(set_hinting); SP_LOAD(set_margins);
+        SP_LOAD(set_fonts); SP_LOAD(set_hinting); SP_LOAD(set_margins); SP_LOAD(set_use_margins);
         SP_LOAD(set_font_scale); SP_LOAD(set_cache_limits);
 #undef SP_LOAD
         api.ok = api.library_init && api.library_done && api.renderer_init &&
@@ -144,6 +147,9 @@ AssApi &assApi() {
 
     std::vector<uint8_t> _canvas;
     int _lastW, _lastH;
+
+    bool _trackNativeASS;
+    int _lastMarginT, _lastMarginB, _lastMarginL, _lastMarginR;
     sp::SPSubtitleSampleGate _sampleGate;
 
     unsigned _largeDynamicStreak;
@@ -159,13 +165,20 @@ AssApi &assApi() {
 
     BOOL _externalTrackActive;
 
+    std::unique_ptr<sp::PgsSubtitleTrack> _pgsTrack;
+    NSData *_pgsData;
+    long _pgsRenderedCue;
+    std::vector<uint32_t> _pgsCanvas;
+
     os_unfair_lock _pubLock;
     id<MTLTexture> _pubTexture;
-    CGPoint _pubOrigin;
+    CGRect _pubRect;
 
     int64_t _pubSilentFromUs, _pubSilentToUs;
     uint64_t _pubSilentGen;
-    CGPoint _mainOrigin;
+
+    uint64_t _pubSilentCueSeq;
+    CGRect _mainRect;
 
     std::atomic<bool> _hasSubtitles;
     std::atomic<uint64_t> _gen;
@@ -176,6 +189,9 @@ AssApi &assApi() {
     std::atomic<bool> _renderJobPending;
     std::atomic<int64_t> _desiredUs;
     std::atomic<int> _desiredW, _desiredH;
+    std::atomic<int> _desiredPicX, _desiredPicY, _desiredPicW, _desiredPicH;
+
+    std::atomic<uint64_t> _cueSeq;
     std::atomic<bool> _forceSampleFlag;
     std::atomic<uint64_t> _renderStartTicks;
     std::atomic<uint64_t> _renderStartGen;
@@ -200,6 +216,8 @@ AssApi &assApi() {
         _renderer = NULL;
         _track = NULL;
         _lastW = _lastH = 0;
+        _trackNativeASS = false;
+        _lastMarginT = _lastMarginB = _lastMarginL = _lastMarginR = 0;
         _sampleGate.reset();
         _largeDynamicStreak = 0;
         _renderCostEMAms = 0.0;
@@ -207,12 +225,17 @@ AssApi &assApi() {
         _codecPrivate = nil;
         _fontScale = 1.0;
         _overlapWarned = NO;
+        _pgsData = nil;
+        _pgsRenderedCue = -1;
         _pubLock = OS_UNFAIR_LOCK_INIT;
         _pubTexture = nil;
-        _pubOrigin = CGPointZero;
-        _mainOrigin = CGPointZero;
+        _pubRect = CGRectZero;
+        _mainRect = CGRectZero;
         _pubSilentFromUs = _pubSilentToUs = 0;
         _pubSilentGen = 0;
+        _pubSilentCueSeq = 0;
+        _cueSeq.store(0);
+        _desiredPicX.store(0); _desiredPicY.store(0); _desiredPicW.store(0); _desiredPicH.store(0);
         _hasSubtitles.store(false);
         _gen.store(0);
         _poisonedGen.store(sp::SPSubtitlePoisonState::kNone);
@@ -334,6 +357,8 @@ static const char *kAssHeader =
     } else {
         A.process_codec_private(_track, (char *)kAssHeader, (int)strlen(kAssHeader));
     }
+    _trackNativeASS = _codecPrivate.length > 0;
+    _lastMarginT = _lastMarginB = _lastMarginL = _lastMarginR = 0;
 
     A.set_frame_size(_renderer, _lastW > 0 ? _lastW : 1280, _lastH > 0 ? _lastH : 720);
     A.set_storage_size(_renderer, _lastW > 0 ? _lastW : 1280, _lastH > 0 ? _lastH : 720);
@@ -358,6 +383,13 @@ static const char *kAssHeader =
     if (_lib) { A.library_done(_lib); _lib = NULL; }
 }
 
+- (void)workerDropBitmapTrack {
+    _pgsTrack.reset();
+    _pgsData = nil;
+    _pgsRenderedCue = -1;
+    std::vector<uint32_t>().swap(_pgsCanvas);
+}
+
 - (void)workerRebuildTrackWithDefaultHeader:(BOOL)useDefault {
     if (!_track) return;
     AssApi &A = assApi();
@@ -369,6 +401,7 @@ static const char *kAssHeader =
     } else {
         A.process_codec_private(_track, (char *)kAssHeader, (int)strlen(kAssHeader));
     }
+    _trackNativeASS = !useDefault && _codecPrivate.length > 0;
 }
 
 - (void)poisonForGen:(uint64_t)gen reason:(NSString *)reason {
@@ -404,13 +437,14 @@ static const char *kAssHeader =
     }
 }
 
-- (void)publishTexture:(id<MTLTexture>)tex origin:(CGPoint)origin gen:(uint64_t)gen {
+- (void)publishTexture:(id<MTLTexture>)tex rect:(CGRect)rect gen:(uint64_t)gen {
     BOOL published = NO;
     os_unfair_lock_lock(&_pubLock);
     if (_gen.load() == gen) {
-        published = (_pubTexture != tex);
+
+        published = (_pubTexture != tex) || (tex && !CGRectEqualToRect(_pubRect, rect));
         _pubTexture = tex;
-        _pubOrigin = origin;
+        _pubRect = rect;
     }
     os_unfair_lock_unlock(&_pubLock);
 
@@ -428,6 +462,83 @@ static const char *kAssHeader =
     os_unfair_lock_unlock(&_pubLock);
 }
 
+- (CGRect)workerBitmapRectForCue:(const sp::PgsCue &)cue viewportWidth:(int)vw height:(int)vh {
+    double px = _desiredPicX.load(), py = _desiredPicY.load();
+    double pw = _desiredPicW.load(), ph = _desiredPicH.load();
+    if (pw <= 0 || ph <= 0) { px = 0; py = 0; pw = vw; ph = vh; }
+    const double s = std::max(pw / cue.canvasW, ph / cue.canvasH);
+    const double canvasX = px + (pw - cue.canvasW * s) / 2;
+    const double canvasY = py + (ph - cue.canvasH * s) / 2;
+    double x = canvasX + cue.bboxX * s, y = canvasY + cue.bboxY * s;
+    double w = cue.bboxW * s, h = cue.bboxH * s;
+    const double scale = _fontScale > 0 ? _fontScale : 1.0;
+    if (std::fabs(scale - 1.0) > 1e-3) {
+        const bool lower = y + h / 2 >= vh / 2.0;
+        const double anchorY = lower ? y + h : y;
+        const double centerX = x + w / 2;
+        w *= scale;
+        h *= scale;
+        x = centerX - w / 2;
+        y = lower ? anchorY - h : anchorY;
+    }
+
+    x = w <= vw ? std::clamp(x, 0.0, vw - w) : (vw - w) / 2;
+    y = h <= vh ? std::clamp(y, 0.0, vh - h) : (vh - h) / 2;
+    return CGRectMake(std::round(x), std::round(y), w, h);
+}
+
+- (void)workerRenderBitmapForGen:(uint64_t)gen {
+    const int64_t us = _desiredUs.load();
+    const int vw = _desiredW.load(), vh = _desiredH.load();
+    if (vw <= 0 || vh <= 0) return;
+    _forceSampleFlag.store(false);
+    const uint64_t cueSeqAtStart = _cueSeq.load();
+    int64_t fromUs = 0, toUs = 0;
+    const long index = _pgsTrack->cueAt(us, &fromUs, &toUs);
+    if (index < 0) {
+        _texture = nil;
+        _pgsRenderedCue = -1;
+        [self publishTexture:nil rect:CGRectZero gen:gen];
+
+        os_unfair_lock_lock(&_pubLock);
+        if (_gen.load() == gen && _pubTexture == nil) {
+            _pubSilentFromUs = fromUs;
+            _pubSilentToUs = toUs;
+            _pubSilentGen = gen;
+            _pubSilentCueSeq = cueSeqAtStart;
+        }
+        os_unfair_lock_unlock(&_pubLock);
+        return;
+    }
+    const sp::PgsCue &cue = _pgsTrack->cue((size_t)index);
+    if (index != _pgsRenderedCue || !_texture) {
+        const size_t w = (size_t)cue.bboxW, h = (size_t)cue.bboxH;
+        _pgsCanvas.resize(w * h);
+        _pgsTrack->render((size_t)index, _pgsCanvas.data(), w);
+        MTLTextureDescriptor *desc =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                               width:w height:h mipmapped:NO];
+        id<MTLTexture> tex = [_device newTextureWithDescriptor:desc];
+        if (!tex) {
+
+            _texture = nil;
+            [self publishTexture:nil rect:CGRectZero gen:gen];
+            return;
+        }
+        [tex replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0
+                 withBytes:_pgsCanvas.data() bytesPerRow:w * 4];
+        _texture = tex;
+        _pgsRenderedCue = index;
+        if (spDebug() && _dbgShotLogs++ < 3) {
+            SPLOG(@"[Subtitle] PGS cue#%ld @%.2fs 位图 %zux%zu（画布 %dx%d）视口=%dx%d",
+                  index, cue.startUs / 1e6, w, h, cue.canvasW, cue.canvasH, vw, vh);
+        }
+    }
+    [self publishTexture:_texture
+                    rect:[self workerBitmapRectForCue:cue viewportWidth:vw height:vh]
+                     gen:gen];
+}
+
 - (void)renderJobForGen:(uint64_t)gen {
 
     _renderJobPending.store(false);
@@ -441,17 +552,37 @@ static const char *kAssHeader =
         return;
     }
     if (!_hasSubtitles.load()) return;
+    if (_pgsTrack) { [self workerRenderBitmapForGen:gen]; return; }
     if (![self workerEnsureAssReady]) return;
 
+    const uint64_t cueSeqAtStart = _cueSeq.load();
     int64_t us = _desiredUs.load();
     int vw = _desiredW.load(), vh = _desiredH.load();
     if (vw <= 0 || vh <= 0) return;
     AssApi &A = assApi();
-    if (vw != _lastW || vh != _lastH) {
+
+    int mt = 0, mb = 0, ml = 0, mr = 0;
+    if (_trackNativeASS && A.set_use_margins) {
+        const int px = _desiredPicX.load(), py = _desiredPicY.load();
+        const int pw = _desiredPicW.load(), ph = _desiredPicH.load();
+        if (pw > 0 && ph > 0) {
+            ml = std::clamp(px, 0, vw);
+            mt = std::clamp(py, 0, vh);
+            mr = std::clamp(vw - (px + pw), 0, vw);
+            mb = std::clamp(vh - (py + ph), 0, vh);
+            if (vw - ml - mr < 16 || vh - mt - mb < 16) mt = mb = ml = mr = 0;
+        }
+    }
+    if (vw != _lastW || vh != _lastH || mt != _lastMarginT || mb != _lastMarginB ||
+        ml != _lastMarginL || mr != _lastMarginR) {
         _lastW = vw;
         _lastH = vh;
+        _lastMarginT = mt; _lastMarginB = mb; _lastMarginL = ml; _lastMarginR = mr;
         A.set_frame_size(_renderer, vw, vh);
-        A.set_storage_size(_renderer, vw, vh);
+
+        A.set_storage_size(_renderer, vw - ml - mr, vh - mt - mb);
+        A.set_margins(_renderer, mt, mb, ml, mr);
+        if (A.set_use_margins) A.set_use_margins(_renderer, (mt | mb | ml | mr) ? 1 : 0);
         _texture = nil;
         [self workerResetDynamicState];
     }
@@ -582,7 +713,7 @@ static const char *kAssHeader =
             _texture = nil;
             _sampleGate.markSampled(us);
             _sampleGate.markRendered(us);
-            [self publishTexture:nil origin:CGPointZero gen:gen];
+            [self publishTexture:nil rect:CGRectZero gen:gen];
             return;
         }
 
@@ -590,6 +721,7 @@ static const char *kAssHeader =
             _sampleGate.markSampled(us);
             _sampleGate.markRendered(us);
             _sampleGate.setAdaptiveIntervalUs(0);
+            [self publishTexture:nil rect:CGRectZero gen:gen];
             if (_scanCacheValid && _scanCacheToMs > _scanCacheFromMs) {
 
                 const int64_t toUs = _scanCacheToMs >= LLONG_MAX / 2000 ? INT64_MAX : _scanCacheToMs * 1000;
@@ -598,6 +730,7 @@ static const char *kAssHeader =
                     _pubSilentFromUs = _scanCacheFromMs * 1000;
                     _pubSilentToUs = toUs;
                     _pubSilentGen = gen;
+                    _pubSilentCueSeq = cueSeqAtStart;
                 }
                 os_unfair_lock_unlock(&_pubLock);
             }
@@ -623,7 +756,7 @@ static const char *kAssHeader =
         _sampleGate.setAdaptiveIntervalUs(0);
         _largeDynamicStreak = 0;
         _renderCostEMAms = 0.0;
-        [self publishTexture:nil origin:CGPointZero gen:gen];
+        [self publishTexture:nil rect:CGRectZero gen:gen];
         return;
     }
     if (changed == 0 && _texture && _sampleGate.lastRenderedUs() >= 0) {
@@ -662,7 +795,7 @@ static const char *kAssHeader =
         _sampleGate.setAdaptiveIntervalUs(0);
         _largeDynamicStreak = 0;
         _renderCostEMAms = 0.0;
-        [self publishTexture:nil origin:CGPointZero gen:gen];
+        [self publishTexture:nil rect:CGRectZero gen:gen];
         return;
     }
 
@@ -704,7 +837,7 @@ static const char *kAssHeader =
     if (_poisonedGen.load() == gen) return;
     _texture = nextTexture;
     _sampleGate.markRendered(us);
-    [self publishTexture:nextTexture origin:CGPointMake(minX, minY) gen:gen];
+    [self publishTexture:nextTexture rect:CGRectMake(minX, minY, texW, texH) gen:gen];
 
     double renderCostMs = subtitleElapsedMs(renderStart);
     _renderCostEMAms = _renderCostEMAms > 0.0
@@ -742,7 +875,7 @@ static const char *kAssHeader =
     _hasSubtitles.store(false);
     os_unfair_lock_lock(&_pubLock);
     _pubTexture = nil;
-    _pubOrigin = CGPointZero;
+    _pubRect = CGRectZero;
     _pubSilentFromUs = _pubSilentToUs = 0;
     os_unfair_lock_unlock(&_pubLock);
     dispatch_async(_assQueue, ^{
@@ -751,6 +884,7 @@ static const char *kAssHeader =
         self->_overlapWarned = NO;
         self->_texture = nil;
         std::vector<uint8_t>().swap(self->_canvas);
+        [self workerDropBitmapTrack];
         self->_sampleGate.reset();
         self->_largeDynamicStreak = 0;
         self->_renderCostEMAms = 0.0;
@@ -778,7 +912,7 @@ static const char *kAssHeader =
 }
 
 - (BOOL)hasSubtitles { return _hasSubtitles.load(); }
-- (CGPoint)textureOrigin { return _mainOrigin; }
+- (CGRect)textureRect { return _mainRect; }
 
 - (void)forceNextSample {
     _forceSampleFlag.store(true);
@@ -804,6 +938,7 @@ static const char *kAssHeader =
     if (dur <= 0) dur = 100;
 
     _hasSubtitles.store(true);
+    _cueSeq.fetch_add(1);
     NSData *copied = [NSData dataWithBytes:data length:len];
     uint64_t gen = _gen.load();
     dispatch_async(_assQueue, ^{
@@ -818,6 +953,56 @@ static const char *kAssHeader =
                 SPLOG(@"[Subtitle] 事件#%d @%.1fs 时长%.1fs 事件总数=%d",
                       self->_dbgChunkLogs, start / 1000.0, dur / 1000.0, self->_track->n_events);
             }
+        }
+    });
+}
+
+- (void)processBitmapPacket:(const uint8_t *)data length:(size_t)len ptsUs:(int64_t)ptsUs {
+    if (len == 0 || !data) return;
+    if ([self isPoisonedNow]) return;
+    _cueSeq.fetch_add(1);
+    NSData *copied = [NSData dataWithBytes:data length:len];
+    uint64_t gen = _gen.load();
+    dispatch_async(_assQueue, ^{
+        if (self->_gen.load() != gen || self->_poisonedGen.load() == gen) return;
+        if (self->_externalTrackActive) return;
+        if (!self->_pgsTrack) {
+            self->_pgsTrack = std::make_unique<sp::PgsSubtitleTrack>();
+            self->_pgsTrack->beginStream();
+            self->_pgsRenderedCue = -1;
+            self->_texture = nil;
+        }
+        sp::PgsSubtitleTrack &track = *self->_pgsTrack;
+        if (!track.isStream()) return;
+        const bool wasCapped = track.capExceeded();
+        if (track.feedPacket((const uint8_t *)copied.bytes, (size_t)copied.length, ptsUs)) {
+
+            self->_pgsRenderedCue = -1;
+            [self workerResetDynamicState];
+            if (spDebug() && ++self->_dbgChunkLogs <= 3) {
+                SPLOG(@"[Subtitle] 内嵌 PGS 包 @%.2fs → %zu 条 cue（自持 %.1fKB）", ptsUs / 1e6,
+                      track.cueCount(), track.streamBytes() / 1024.0);
+            }
+        }
+        if (!wasCapped && track.capExceeded()) {
+            SPLOG(@"[Subtitle] 内嵌 PGS 轨超上限（%.1fMB / %zu 条），后续位图丢弃（防内存失控）",
+                  track.streamBytes() / 1048576.0, track.cueCount());
+        }
+    });
+
+    _hasSubtitles.store(true);
+}
+
+- (void)bitmapStreamDiscontinuity {
+    uint64_t gen = _gen.load();
+    dispatch_async(_assQueue, ^{
+        if (self->_gen.load() != gen || self->_externalTrackActive) return;
+        if (!self->_pgsTrack || !self->_pgsTrack->isStream()) return;
+        if (self->_pgsTrack->discontinuity()) {
+            self->_pgsRenderedCue = -1;
+            [self workerResetDynamicState];
+
+            if (self->_hasSubtitles.load()) [self workerRenderBitmapForGen:gen];
         }
     });
 }
@@ -887,6 +1072,23 @@ static NSString *sanitizeSubtitleLines(NSString *text, unsigned logId) {
 
 - (void)invalidatePendingLoads { _loadReq.fetch_add(1); }
 
+static NSString *spStringReplacingLoneSurrogates(NSString *text) {
+    const NSUInteger n = text.length;
+    if (n == 0) return text;
+    std::vector<unichar> units(n);
+    [text getCharacters:units.data() range:NSMakeRange(0, n)];
+    for (NSUInteger i = 0; i < n; ++i) {
+        const unichar c = units[i];
+        if (c >= 0xD800 && c <= 0xDBFF) {
+            if (i + 1 < n && units[i + 1] >= 0xDC00 && units[i + 1] <= 0xDFFF) { ++i; continue; }
+            units[i] = 0xFFFD;
+        } else if (c >= 0xDC00 && c <= 0xDFFF) {
+            units[i] = 0xFFFD;
+        }
+    }
+    return [NSString stringWithCharacters:units.data() length:n];
+}
+
 - (void)loadSubtitleText:(NSString *)text completion:(void (^)(BOOL))completion {
     uint64_t gen = _gen.load();
     const uint64_t req = _loadReq.fetch_add(1) + 1;
@@ -914,7 +1116,18 @@ static NSString *sanitizeSubtitleLines(NSString *text, unsigned logId) {
         // 1280x720 PlayRes instead of libass's 384x288 fallback. External ASS
         // content can override PlayRes when its script is processed next.
         A.process_codec_private(tmp, (char *)kAssHeader, (int)strlen(kAssHeader));
+
         const char *utf8 = script.UTF8String;
+        NSString *repaired = nil;
+        if (!utf8) {
+            repaired = spStringReplacingLoneSurrogates(script);
+            utf8 = repaired.UTF8String;
+        }
+        if (!utf8) {
+            A.free_track(tmp);
+            finish(NO);
+            return;
+        }
         A.process_data(tmp, (char *)utf8, (int)strlen(utf8));
         enum { kMaxLoadedEvents = 200000 };
         if (tmp->n_events <= 0 || tmp->n_events > kMaxLoadedEvents) {
@@ -936,13 +1149,58 @@ static NSString *sanitizeSubtitleLines(NSString *text, unsigned logId) {
 
         ASS_Track *old = self->_track;
         self->_track = tmp;
+        self->_trackNativeASS = isASS;
         self->_externalTrackActive = YES;
+
+        [self workerDropBitmapTrack];
+        self->_texture = nil;
         self->_hasSubtitles.store(true);
         A.free_track(old);
         [self workerResetDynamicState];
         if (spDebug()) {
             SPLOG(@"[Subtitle] 外挂字幕已提交：%d 条事件 PlayRes=%dx%d",
                   self->_track->n_events, self->_track->PlayResX, self->_track->PlayResY);
+        }
+        finish(YES);
+    });
+}
+
+- (void)loadBitmapSubtitleData:(NSData *)data completion:(void (^)(BOOL))completion {
+    uint64_t gen = _gen.load();
+    const uint64_t req = _loadReq.fetch_add(1) + 1;
+    void (^finish)(BOOL) = ^(BOOL ok) {
+        if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(ok); });
+    };
+    NSData *bytes = [data copy];
+    dispatch_async(_assQueue, ^{
+        if (self->_gen.load() != gen || self->_poisonedGen.load() == gen) { finish(NO); return; }
+        if (self->_loadReq.load() != req) { finish(NO); return; }
+        auto track = std::make_unique<sp::PgsSubtitleTrack>();
+        const sp::PgsParseResult result =
+            track->parse((const uint8_t *)bytes.bytes, (size_t)bytes.length);
+        if (result != sp::PgsParseResult::Ok) {
+            SPLOG(@"[Subtitle] 外挂 PGS 字幕%@，拒绝加载（保留当前字幕）",
+                  result == sp::PgsParseResult::NotPgs ? @"不是 PGS 流"
+                  : result == sp::PgsParseResult::TooManyCues ? @"条目数超上限（疑似炸弹）"
+                                                              : @"解析出 0 条可显示条目");
+            finish(NO);
+            return;
+        }
+        if (self->_loadReq.load() != req || self->_gen.load() != gen) { finish(NO); return; }
+
+        [self workerDropBitmapTrack];
+        self->_pgsTrack = std::move(track);
+        self->_pgsData = bytes;
+        self->_texture = nil;
+        if (self->_track) [self workerRebuildTrackWithDefaultHeader:YES];
+        self->_externalTrackActive = YES;
+        self->_hasSubtitles.store(true);
+        [self workerResetDynamicState];
+        if (spDebug()) {
+            const sp::PgsCue &first = self->_pgsTrack->cue(0);
+            SPLOG(@"[Subtitle] 外挂 PGS 已提交：%zu 条 cue，画布 %dx%d，%.1fMB",
+                  self->_pgsTrack->cueCount(), first.canvasW, first.canvasH,
+                  bytes.length / 1048576.0);
         }
         finish(YES);
     });
@@ -1071,7 +1329,8 @@ NSString *SPSubtitleInlineTagsToASS(NSString *s) {
 
 #pragma mark - Nonblocking subtitle presentation
 
-- (id<MTLTexture>)textureForTime:(int64_t)us viewportWidth:(int)vw viewportHeight:(int)vh {
+- (id<MTLTexture>)textureForTime:(int64_t)us viewportWidth:(int)vw viewportHeight:(int)vh
+                     pictureRect:(CGRect)pictureRect {
     if (!_hasSubtitles.load()) return nil;
     if ([self isPoisonedNow]) return nil;
 
@@ -1101,6 +1360,7 @@ NSString *SPSubtitleInlineTagsToASS(NSString *s) {
 
         os_unfair_lock_lock(&_pubLock);
         const bool silent = _pubTexture == nil && _pubSilentGen == _gen.load() &&
+                            _pubSilentCueSeq == _cueSeq.load() &&
                             us >= _pubSilentFromUs && us < _pubSilentToUs;
         os_unfair_lock_unlock(&_pubLock);
         if (silent && !_forceSampleFlag.load()) return nil;
@@ -1108,6 +1368,10 @@ NSString *SPSubtitleInlineTagsToASS(NSString *s) {
     _desiredUs.store(us);
     _desiredW.store(vw);
     _desiredH.store(vh);
+    _desiredPicX.store((int)lround(pictureRect.origin.x));
+    _desiredPicY.store((int)lround(pictureRect.origin.y));
+    _desiredPicW.store((int)lround(pictureRect.size.width));
+    _desiredPicH.store((int)lround(pictureRect.size.height));
     if (!_renderJobPending.exchange(true)) {
         uint64_t gen = _gen.load();
         dispatch_async(_assQueue, ^{ [self renderJobForGen:gen]; });
@@ -1115,7 +1379,7 @@ NSString *SPSubtitleInlineTagsToASS(NSString *s) {
     id<MTLTexture> tex;
     os_unfair_lock_lock(&_pubLock);
     tex = _pubTexture;
-    _mainOrigin = _pubOrigin;
+    _mainRect = _pubRect;
     os_unfair_lock_unlock(&_pubLock);
     return tex;
 }

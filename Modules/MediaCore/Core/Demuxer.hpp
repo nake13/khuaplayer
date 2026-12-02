@@ -151,6 +151,7 @@ struct StreamInfo {
     std::string language;
     std::string title;
     bool isTextSubtitle = false;
+    bool isPgsSubtitle = false;
 };
 
 class Demuxer {
@@ -422,6 +423,7 @@ private:
     bool lastReadAdvanced_ = false;
     int64_t lastReadPos_ = 0;
     uint64_t readFaultsAtRead_ = 0;
+    uint64_t ioFaultsHandled_ = 0;
     spresil::OpenDiagnosis openDiag_;
     bool openZeroHeadRetry_ = false;
     bool neutralProbeName_ = false;

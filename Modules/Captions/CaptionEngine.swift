@@ -73,6 +73,8 @@ final class CaptionEngine: @unchecked Sendable {
     // Only the run task mutates engine state. The event snapshot remains locked
     // because the main thread may read it concurrently.
     private var words: [CaptionWord] = []
+
+    private var coveredUntil = -Double.infinity
     /// Completed cells form the contiguous range [0, doneCells).
     private var doneCells = 0
     private var translations: [String: String] = [:]
@@ -380,12 +382,14 @@ final class CaptionEngine: @unchecked Sendable {
                     try checkCancellation()
                     nextSegment += segs.count
                     var added: [CaptionWord] = []
-                    for s in segs where CaptionScheduler.owns(job: job, segmentStart: s.start, segmentEnd: s.end) {
+                    for s in segs where CaptionScheduler.ownsAtEnd(job: job, segmentStart: s.start, segmentEnd: s.end) {
                         for var w in s.words {
                             guard w.start.isFinite, w.end.isFinite else { continue }
                             w.end = min(w.end, a1)
                             w.start = max(a0, w.start)
-                            guard w.end > w.start else { continue }
+                            guard w.end > w.start,
+                                  CaptionScheduler.continues(wordStart: w.start, wordEnd: w.end,
+                                                             coveredUntil: coveredUntil) else { continue }
                             added.append(w)
                         }
                     }
@@ -395,6 +399,8 @@ final class CaptionEngine: @unchecked Sendable {
                               Double(pcm.count / 2) / 16000, segs.count, added.count)
                     }
                     words.append(contentsOf: added)
+
+                    if let last = added.map(\.end).max() { coveredUntil = max(coveredUntil, last) }
                 }
                 doneCells = job.cells.upperBound
                 // Even an empty final window releases the cue held behind the frontier margin.
@@ -472,9 +478,9 @@ final class CaptionEngine: @unchecked Sendable {
     private func commit(translator: CaptionTranslator?) async throws {
         let total = configuration.durationSeconds
         let (sentences, segmentedCues) = CaptionSegmenter.segment(words, policy: policy)
-        // Window ownership is based on segment midpoints, so an overlapping
-        // segment received later can start earlier than the last appended cue.
-        // Sort only the display view; sentence membership/word order stay intact.
+        // Words are appended in timeline order (each window continues after the
+        // previous one's last word); sorting the display view is a cheap guard
+        // that leaves sentence membership and word order intact.
         let cues = segmentedCues.sorted { $0.start < $1.start }
         // The next ASR input starts overlapSeconds before this frontier. Hold
         // that tail until the next window, including any minimum-duration

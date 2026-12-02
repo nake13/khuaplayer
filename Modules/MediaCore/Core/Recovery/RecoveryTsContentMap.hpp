@@ -115,7 +115,9 @@ inline bool tsScanContent(const Reader& read, int64_t fileSize, int64_t from, in
         int64_t good = pos, bad = -1;
         for (int64_t q = pos + p.stride; q < fileSize; q += p.stride) {
             if (aborted(abort)) { commit(pos); return false; }
-            auto w = readSpan(read, q, (size_t)std::min<int64_t>(p.probe, fileSize - q));
+
+            const int64_t qs = std::min(q, std::max<int64_t>(0, fileSize - p.probe));
+            auto w = readSpan(read, qs, (size_t)std::min<int64_t>(p.probe, fileSize - qs));
             map.bytesRead += (int64_t)w.size();
             ++map.probes;
             if (!w.empty() && tsProbeSync(w.data(), w.size(), p.minSync, nullptr, nullptr)) { good = q; continue; }

@@ -273,6 +273,9 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     private var activeExternalSubtitleURL: URL?
     private var pendingSubtitleAutoload = false
 
+    private var subtitleAutoloadInFlight = false
+    private var subtitleAutoloadAttempt = 0
+
     private var pendingExternalSubtitleURL: URL?
     private var userTouchedSubtitleSelection = false
 
@@ -1744,6 +1747,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         directoryAutoSubtitleCandidates.removeAll()
         activeExternalSubtitleURL = nil
         pendingSubtitleAutoload = false
+        subtitleAutoloadInFlight = false
         dropPendingExternalSubtitle()
         userTouchedSubtitleSelection = false
 
@@ -1905,6 +1909,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         let mediaPath = mediaURL.standardizedFileURL.path
         let videoFileName = mediaURL.lastPathComponent
         let subtitleFileNames = snapshot.subtitleFileNames
+        let mediaFiles = snapshot.mediaFiles
         let directory = snapshot.directory
         let capturedAt = snapshot.capturedAt
 
@@ -1913,6 +1918,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
                 videoFileName: videoFileName,
                 candidates: subtitleFileNames,
                 uiLanguage: uiLanguage,
+                siblingMediaFileNames: mediaFiles.map(\.lastPathComponent),
                 shouldCancel: { cancellation.isCancelled })
             guard !cancellation.isCancelled else { return }
             let names = Array(rankedNames.prefix(12))
@@ -1969,7 +1975,8 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     }
 
     private func maybeRunSubtitleAutoload() {
-        guard pendingSubtitleAutoload, hasMediaSession,
+
+        guard pendingSubtitleAutoload, !subtitleAutoloadInFlight, hasMediaSession,
               let core, core.state == .playing || core.state == .paused,
               !userTouchedSubtitleSelection, activeExternalSubtitleURL == nil,
               !externalSubtitleCandidates.isEmpty else { return }
@@ -1978,12 +1985,18 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     }
 
     private func attemptSubtitleAutoload(index: Int) {
-        guard index < externalSubtitleCandidates.count else { return }
-        guard !userTouchedSubtitleSelection else { return }
+        guard index < externalSubtitleCandidates.count,
+              !userTouchedSubtitleSelection else { return }
         let gen = playlistScanGeneration
         let url = externalSubtitleCandidates[index]
+        subtitleAutoloadAttempt &+= 1
+        let attempt = subtitleAutoloadAttempt
+        subtitleAutoloadInFlight = true
         let accepted = core?.loadSubtitleFile(url.path, silent: true) { [weak self] ok in
-            guard let self, self.playlistScanGeneration == gen else { return }
+
+            guard let self, self.playlistScanGeneration == gen,
+                  self.subtitleAutoloadAttempt == attempt else { return }
+            self.subtitleAutoloadInFlight = false
             if ok {
                 if self.activeExternalSubtitleURL == nil,
                    !self.userTouchedSubtitleSelection {
@@ -1992,15 +2005,17 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
                         NSLog("[SubScan] 自动加载: %@", url.lastPathComponent)
                     }
                 }
-            } else {
+            } else if !self.userTouchedSubtitleSelection {
 
                 if let bad = self.externalSubtitleCandidates.firstIndex(of: url) {
                     self.externalSubtitleCandidates.remove(at: bad)
                     self.attemptSubtitleAutoload(index: bad)
                 }
             }
+
+            if !self.subtitleAutoloadInFlight { self.maybeRunSubtitleAutoload() }
         } ?? false
-        if !accepted { return }
+        if !accepted { subtitleAutoloadInFlight = false }
     }
 
     private func scheduleDirectoryScanPoll(for generation: UInt64,
@@ -2245,6 +2260,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         directoryAutoSubtitleCandidates.removeAll()
         activeExternalSubtitleURL = nil
         pendingSubtitleAutoload = false
+        subtitleAutoloadInFlight = false
         dropPendingExternalSubtitle()
         userTouchedSubtitleSelection = false
         captionsMediaWillClose()
@@ -2405,6 +2421,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
             directoryAutoSubtitleCandidates.removeAll()
             activeExternalSubtitleURL = nil
             pendingSubtitleAutoload = false
+            subtitleAutoloadInFlight = false
             dropPendingExternalSubtitle()
             captionsMediaWillClose()
 
@@ -3458,7 +3475,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     private func presentSubtitlePanel() {
         guard let window = view.window else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = ["ass", "ssa", "srt", "vtt"]
+        panel.allowedContentTypes = ["ass", "ssa", "srt", "vtt", "sup"]
             .compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = false
         panel.beginSheetModal(for: window) { [weak self] resp in
@@ -4376,9 +4393,11 @@ extension PlayerViewController {
             core: core, window: window, mediaURL: mediaList[currentMediaIndex],
             audioStreamIndex: core.currentAudioTrackIndex,
             durationSeconds: core.duration, timelineOriginUs: core.timelineOriginUs, playhead: core.position,
-            externalSubtitleFiles: externalSubtitleCandidates,
+
+            externalSubtitleFiles: externalSubtitleCandidates.filter(SPSubtitleAutoload.isTextSubtitleFile),
             embeddedTextTracks: core.subtitleTrackList.compactMap { t in
-                guard let idx = (t["index"] as? NSNumber)?.intValue, let title = t["title"] as? String else { return nil }
+                guard (t["bitmap"] as? Bool) != true,
+                      let idx = (t["index"] as? NSNumber)?.intValue, let title = t["title"] as? String else { return nil }
                 return (index: idx, title: title)
             },
             displayedExternalSubtitle: activeExternalSubtitleURL,

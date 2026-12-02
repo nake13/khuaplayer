@@ -17,7 +17,12 @@
 // excluded: raw ADTS/AC-3 timestamps are synthesized from the initial rate.
 //
 // Pairs whose timestamp gap exceeds the packet duration by more than 100 ms (holes,
-// timeline jumps) or is at most half of it (overlaps, rewinds) are ignored. Losses the
+// timeline jumps) or is negative (rewinds) are ignored. Zero and small gaps must be
+// counted: when a packet is shorter than the container's timestamp step (TrueHD/MLP in
+// Matroska, 0.833 ms packets on a millisecond grid), rounding turns some gaps into zero
+// and stretches the rest, and only together do they give the true rate. Dropping the
+// zero gaps once left a constant 1.2 ratio that lowered the pitch of every such track.
+// Real overlaps still raise the error bound through their remainder. Losses the
 // audio thread knows about break the pair. Container-level losses are invisible to the
 // decoder but leave a whole-number multiple of the packet duration (within 0.1 packet),
 // unlike rate stretch, so those pairs are ignored too; an 11-frame-PES 44.1 kHz mislabel
@@ -65,7 +70,7 @@ struct AudioContentRateEstimator {
             const double lostPackets = (raw - prevDeclUs_) / prevDeclUs_;
             const bool wholePacketsLost =
                 lostPackets >= 0.9 && std::fabs(lostPackets - std::round(lostPackets)) <= 0.1;
-            if (raw > prevDeclUs_ * 0.5 && raw <= prevDeclUs_ + kHoleUs && !wholePacketsLost) {
+            if (raw >= 0 && raw <= prevDeclUs_ + kHoleUs && !wholePacketsLost) {
                 if (!lastIncluded_) ++runs_;
                 lastIncluded_ = true;
                 cumPts_ += raw;

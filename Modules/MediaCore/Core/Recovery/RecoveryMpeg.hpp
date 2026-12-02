@@ -53,6 +53,31 @@ inline int64_t psStructureLenAt(const Reader& read, int64_t pos, int64_t fileSiz
     return psStructureLenFromHeader(h.data(), h.size(), codeOut);
 }
 
+inline constexpr size_t kPsMaxStuffing = 4096;
+template <class Fetch>
+inline int64_t psStuffingAfter(Fetch&& fetch, int64_t end, int64_t fileSize) {
+    if (end >= fileSize) return end == fileSize ? 0 : -1;
+    uint8_t w[kPsMaxStuffing + 4];
+    for (size_t want : {(size_t)4, (size_t)64, kPsMaxStuffing + 4}) {
+        const size_t n = fetch(end, want, w);
+        size_t z = 0;
+        while (z < n && w[z] == 0) ++z;
+        if (z == n) {
+            if (n > 0 && end + (int64_t)n >= fileSize) return (int64_t)n;
+            continue;
+        }
+        if (z + 1 >= n) continue;
+        return (z >= 2 && w[z] == 1 && psIsSystemCode(w[z + 1])) ? (int64_t)z - 2 : -1;
+    }
+    return -1;
+}
+inline int64_t psStuffingAfterAt(const Reader& read, int64_t end, int64_t fileSize) {
+    return psStuffingAfter([&](int64_t p, size_t want, uint8_t* out) -> size_t {
+        const int64_t got = read(p, out, want);
+        return got > 0 ? (size_t)std::min<int64_t>(got, (int64_t)want) : 0;
+    }, end, fileSize);
+}
+
 inline bool psChainOk(const Reader& read, int64_t at, int64_t fileSize, int need) {
     int64_t q = at;
     for (int i = 0; i < need; ++i) {
@@ -60,7 +85,7 @@ inline bool psChainOk(const Reader& read, int64_t at, int64_t fileSize, int need
         const int64_t l = psStructureLenAt(read, q, fileSize);
         if (l <= 0 || q + l > fileSize) return false;
         q += l;
-        if (q < fileSize) { auto n = readSpan(read, q, 4); if (!psStartCodeAt(n.data(), n.size())) return false; }
+        if (q < fileSize) { const int64_t g = psStuffingAfterAt(read, q, fileSize); if (g < 0) return false; q += g; }
     }
     return true;
 }
@@ -98,10 +123,7 @@ inline bool psPesEndConsistent(const Reader& read, int64_t pos, int64_t fileSize
     uint8_t code = 0;
     const int64_t l = psStructureLenAt(read, pos, fileSize, &code);
     if (l <= 0 || code < 0xBC) return true;
-    const int64_t end = pos + l;
-    if (end >= fileSize) return end == fileSize;
-    auto n = readSpan(read, end, 4);
-    return psStartCodeAt(n.data(), n.size());
+    return psStuffingAfterAt(read, pos + l, fileSize) >= 0;
 }
 
 inline int64_t psChainFirstInconsistentPes(const Reader& read, int64_t from, int64_t until, int64_t fileSize, int maxSteps,
@@ -128,15 +150,13 @@ inline int64_t psChainFirstInconsistentPes(const Reader& read, int64_t from, int
         uint8_t code = 0;
         const int64_t l = (q < 0 || q + 4 > fileSize) ? 0 : psStructureLenFromHeader(h, bytesAt(q, 14, h), &code);
         if (l <= 0) break;
+        int64_t stuffing = 0;
         if (code >= 0xBC) {
-            const int64_t end = q + l;
-            bool ok;
-            if (end >= fileSize) ok = end == fileSize;
-            else { uint8_t n4[4]; ok = psStartCodeAt(n4, bytesAt(end, 4, n4)); }
-            if (!ok) return q;
+            stuffing = psStuffingAfter(bytesAt, q + l, fileSize);
+            if (stuffing < 0) return q;
         }
         if (q == until) break;
-        q += l;
+        q += l + stuffing;
     }
     return -1;
 }
@@ -147,19 +167,14 @@ inline RecoveryPlan planMpegPsPesLengths(const Reader& read, int64_t fileSize, i
     int structures = 0, fixed = 0;
     int64_t firstBad = -1, lastBad = -1;
     const int64_t limit = std::min(fileSize, from + 256ll * 1024 * 1024);
-    auto endOk = [&](int64_t e) {
-        if (e > fileSize) return false;
-        if (e == fileSize) return true;
-        auto n = readSpan(read, e, 4);
-        return psStartCodeAt(n.data(), n.size());
-    };
     while (pos + 4 <= limit && structures < 65536) {
         if (aborted(abort)) return p;
         ++structures;
         uint8_t code = 0;
         const int64_t len = psStructureLenAt(read, pos, fileSize, &code);
         if (len <= 0) break;
-        if (endOk(pos + len)) { pos += len; continue; }
+        const int64_t stuffing = psStuffingAfterAt(read, pos + len, fileSize);
+        if (stuffing >= 0) { pos += len + stuffing; continue; }
         if (code < 0xBC) break;
 
         const int64_t winFrom = pos + 6, winTo = std::min(fileSize, pos + 6 + 65535 + 4);

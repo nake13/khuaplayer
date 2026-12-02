@@ -2,7 +2,7 @@ import Foundation
 
 // Pure scheduling policy. Jobs advance through consecutive 30-second cells
 // from the beginning, normally four cells per job, with overlap on both sides.
-// Segment midpoints determine overlap ownership. Playback seeks affect I/O
+// ownsAtEnd and continues decide who owns the overlap. Playback seeks affect I/O
 // admission only; completed-cell count is the scheduling frontier.
 
 struct CaptionJob: Equatable, Sendable {
@@ -39,13 +39,26 @@ enum CaptionScheduler {
                           totalSeconds: totalSeconds)
     }
 
-    /// Assign an overlapping recognition segment by its midpoint in [start, end).
-    static func owns(job: CaptionJob, segmentStart: Double, segmentEnd: Double) -> Bool {
+    // Overlap ownership uses two rules that together partition the timeline:
+//  - at a job's end, by recognition segment: a segment whose midpoint lies before the
+//    job end belongs to this job as a whole, so sentences are not split at the seam;
+//    one that crosses the end is left to the next job, which sees what follows it;
+//  - at a job's start, by word: only words whose midpoint is not earlier than the end
+//    of what earlier jobs already kept.
+// Judging both seams by segment midpoint duplicated or dropped speech, because the two
+// windows see the same speech cut into different segments by their own audio edges.
+
+    /// End seam: whether this recognition segment belongs to the job. The last job keeps everything.
+    static func ownsAtEnd(job: CaptionJob, segmentStart: Double, segmentEnd: Double) -> Bool {
         guard segmentStart.isFinite, segmentEnd.isFinite, segmentEnd > segmentStart else { return false }
-        let mid = segmentStart + (segmentEnd - segmentStart) / 2
-        if job.firstCell == 0, mid < job.end { return true } // No preceding job exists at the start.
-        if job.end >= job.totalSeconds - 1e-6, mid >= job.start { return true } // The final job owns the trailing overlap.
-        return mid >= job.start && mid < job.end
+        if job.end >= job.totalSeconds - 1e-6 { return true }
+        return segmentStart + (segmentEnd - segmentStart) / 2 < job.end
+    }
+
+    /// Start seam: whether this word continues after everything earlier jobs kept.
+    static func continues(wordStart: Double, wordEnd: Double, coveredUntil: Double) -> Bool {
+        guard wordStart.isFinite, wordEnd.isFinite, wordEnd > wordStart else { return false }
+        return wordStart + (wordEnd - wordStart) / 2 >= coveredUntil
     }
 
     /// Commit a cue only once its end plus the lookahead margin is behind the

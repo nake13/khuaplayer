@@ -106,6 +106,8 @@
 - (void)setDoviMappingEnabled:(BOOL)enabled;
 // Frame-local DV uniforms / EL are immutable CVPixelBuffer attachments.
 
+- (CGRect)pictureRectInViewport:(CGSize)viewportPixelSize codedWidth:(int)codedWidth codedHeight:(int)codedHeight;
+
 // Subtitle texture and rectangle in viewport coordinates; nil removes the overlay.
 @property (nonatomic, strong) id<MTLTexture> subtitleTexture;
 @property (nonatomic) CGRect subtitleRect;

@@ -98,13 +98,34 @@ struct MkvContentMap {
         return -1;
     }
 
+    static MkvIsland mergeIslands(MkvIsland a, MkvIsland b) {
+        MkvIsland& head = a.from <= b.from ? a : b;
+        MkvIsland& tail = a.to >= b.to ? a : b;
+        MkvIsland m;
+        m.from = head.from;
+        m.firstTimecode = head.firstTimecode;
+        m.to = tail.to;
+        m.lastTimecode = tail.lastTimecode;
+        m.endTimecode = tail.endTimecode;
+        m.endsAtLevel1 = tail.endsAtLevel1;
+        m.clusters = std::move(a.clusters);
+        m.clusters.insert(m.clusters.end(), b.clusters.begin(), b.clusters.end());
+        std::stable_sort(m.clusters.begin(), m.clusters.end(), [](const MkvIslandCluster& x, const MkvIslandCluster& y) {
+            return x.pos != y.pos ? x.pos < y.pos : x.keyTimecode > y.keyTimecode;
+        });
+        m.clusters.erase(std::unique(m.clusters.begin(), m.clusters.end(),
+                                     [](const MkvIslandCluster& x, const MkvIslandCluster& y) { return x.pos == y.pos; }),
+                         m.clusters.end());
+        return m;
+    }
+
     void insertIsland(MkvIsland is) {
         for (size_t i = 0; i < islands.size();) {
-            const MkvIsland& x = islands[i];
-            if (x.from < is.to && is.from < x.to) {
-                if (x.from <= is.from && x.to >= is.to) return;
-                islands.erase(islands.begin() + (long)i);
-            } else ++i;
+            MkvIsland& x = islands[i];
+            if (!(x.from < is.to && is.from < x.to)) { ++i; continue; }
+            if (x.from <= is.from && x.to >= is.to) return;
+            if (!(is.from <= x.from && is.to >= x.to)) is = mergeIslands(std::move(is), std::move(x));
+            islands.erase(islands.begin() + (long)i);
         }
         auto it = std::lower_bound(islands.begin(), islands.end(), is.from,
                                    [](const MkvIsland& a, int64_t p) { return a.from < p; });

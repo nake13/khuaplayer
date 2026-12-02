@@ -2,6 +2,19 @@
 
 All notable public releases will be documented here.
 
+## 0.8.0 (Unreleased)
+
+- Added Blu-ray PGS subtitles: external .sup files and tracks embedded in MKV
+  and M2TS videos, scaled with the picture.
+- Fixed pitch-shifted TrueHD audio in some MKV files and altered audio in
+  VCD-style MPEG files.
+- More reliable resume, seeking, and opening sync for TS, AVI, and files
+  without a duration, and recovery after read errors on MKV and TS files.
+- Fixed a crash with some UTF-16 subtitles, subtitles of a sequel loading for
+  the wrong video, and misplaced ASS subtitles in letterboxed video.
+- Removed duplicated lines in generated subtitles and fixed translation tasks
+  failing on short unchanged batches.
+
 ## 0.7.1 (Unreleased)
 
 - Improved audio/video sync when seeking, changing speed, or playing files with

@@ -267,13 +267,35 @@ enum CaptionTranslationCheck {
     /// A faulty service can "succeed" with empty strings or by echoing the input.
     /// Judge the batch, not single lines: one empty or unchanged line is legitimate
     /// (names, numbers, interjections). Only text with letters counts as evidence.
-    /// - every lettered source came back empty, or
-    /// - at least three lettered sources all came back unchanged.
-    static func looksUnserved(sources: [String], answers: [String]) -> Bool {
-        let pairs = zip(sources, answers).filter { $0.0.unicodeScalars.contains(where: CharacterSet.letters.contains) }
-        guard !pairs.isEmpty else { return false }
-        func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if pairs.allSatisfy({ trimmed($0.1).isEmpty }) { return true }
-        return pairs.count >= 3 && pairs.allSatisfy { trimmed($0.0).caseInsensitiveCompare(trimmed($0.1)) == .orderedSame }
+    enum Verdict: Equatable {
+        /// Usable. `translated` = at least one lettered line came back non-empty and
+        /// changed, which proves the service translates this language pair.
+        case served(translated: Bool)
+        /// Two or more lettered lines, every one empty. Never a usable answer.
+        case empty
+        /// Three or more lettered lines, every one unchanged. A broken service does
+        /// this, but so does content that needs no translation (names, dialogue
+        /// already in the target language), so the caller weighs it against what
+        /// the service has done earlier in the same task.
+        case echoed(lines: Int)
     }
+
+    static func verdict(sources: [String], answers: [String]) -> Verdict {
+        func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let pairs = zip(sources, answers)
+            .filter { $0.0.unicodeScalars.contains(where: CharacterSet.letters.contains) }
+            .map { (trimmed($0.0), trimmed($0.1)) }
+        guard !pairs.isEmpty else { return .served(translated: false) }
+        let unchanged: (String, String) -> Bool = { $0.caseInsensitiveCompare($1) == .orderedSame }
+        if pairs.count >= 2, pairs.allSatisfy({ $0.1.isEmpty }) { return .empty }
+        if pairs.count >= 3, pairs.allSatisfy({ unchanged($0.0, $0.1) }) { return .echoed(lines: pairs.count) }
+        return .served(translated: pairs.contains { !$0.1.isEmpty && !unchanged($0.0, $0.1) })
+    }
+
+    /// Echoed lines tolerated before the service has translated anything in this
+    /// task. Speech and embedded-track jobs translate one window at a time, so a
+    /// batch is often only a handful of sentences: a few echoed ones are ordinary
+    /// content, while a service that never translates crosses this within the
+    /// first minutes (a subtitle-file batch of 100-200 lines crosses it at once).
+    static let unprovenEchoLimit = 20
 }

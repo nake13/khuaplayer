@@ -1,10 +1,18 @@
 import Foundation
 
 enum SPSubtitleAutoload {
-    static let subtitleExtensions: Set<String> = ["srt", "ass", "ssa", "vtt"]
+
+    static let subtitleExtensions: Set<String> = ["srt", "ass", "ssa", "vtt", "sup"]
+
+    static let bitmapSubtitleExtensions: Set<String> = ["sup"]
 
     static func isSubtitleFile(_ url: URL) -> Bool {
         subtitleExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    static func isTextSubtitleFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return subtitleExtensions.contains(ext) && !bitmapSubtitleExtensions.contains(ext)
     }
 
     private static let languageTags: [String: String] = [
@@ -56,6 +64,7 @@ enum SPSubtitleAutoload {
     static func rankedMatches(videoFileName: String,
                               candidates: [String],
                               uiLanguage: String,
+                              siblingMediaFileNames: [String] = [],
                               shouldCancel: (() -> Bool)? = nil) -> [String] {
         let videoBase = normalize(
             (videoFileName as NSString).deletingPathExtension)
@@ -64,6 +73,16 @@ enum SPSubtitleAutoload {
         let lang = primaryLanguage(uiLanguage)
         let boundary: Set<Character> = [".", "-", "_", " ", "(", "["]
         let tagSeparators = CharacterSet(charactersIn: ". _()[]&+")
+
+        var longerSiblings: [String] = []
+        for (index, name) in siblingMediaFileNames.enumerated() {
+            if (index & 255) == 0, shouldCancel?() == true { return [] }
+            let stem = normalize((name as NSString).deletingPathExtension)
+            guard stem.count > videoBase.count, stem.hasPrefix(videoBase),
+                  let sep = stem.dropFirst(videoBase.count).first,
+                  boundary.contains(sep) else { continue }
+            longerSiblings.append(stem)
+        }
         var scored: [(name: String, score: Int)] = []
         for (index, name) in candidates.enumerated() where !name.hasPrefix(".") {
             // Directory ranking is normally tiny, but subtitle repositories can
@@ -81,6 +100,11 @@ enum SPSubtitleAutoload {
             } else if base.hasPrefix(videoBase),
                       let sep = base.dropFirst(videoBase.count).first,
                       boundary.contains(sep) {
+
+                if longerSiblings.contains(where: { owner in
+                    base == owner || (base.hasPrefix(owner)
+                        && base.dropFirst(owner.count).first.map(boundary.contains) == true)
+                }) { continue }
                 score = 500
                 tags = base.dropFirst(videoBase.count)
                     .components(separatedBy: tagSeparators)

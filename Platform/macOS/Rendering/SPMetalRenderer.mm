@@ -973,6 +973,36 @@ static bool spRenderInlineMode(void) {
     _subtitleRect = r;
 }
 
+- (CGRect)pictureRectInViewport:(CGSize)vp codedWidth:(int)codedWidth codedHeight:(int)codedHeight {
+    const CGRect full = CGRectMake(0, 0, vp.width, vp.height);
+    if (vp.width <= 0 || vp.height <= 0 || codedWidth <= 0 || codedHeight <= 0) return full;
+    float sar, forced, crop;
+    int mode, rotation, mirror;
+    sp::VideoOrientation stream;
+    {
+        std::lock_guard<std::mutex> lock(_cfgMtx);
+        sar = _sampleAspect; forced = _forcedAspect; crop = _cropAspect;
+        mode = _aspectMode; rotation = _rotation; mirror = _mirror;
+        stream = _streamOrientation;
+    }
+    if (mode == 4) return full;
+    const SPAspectModel am = spOrientedAspectModel((float)codedWidth, (float)codedHeight, sar, forced, crop, stream);
+    const float s = sar > 0.01f ? sar : 1.0f;
+    float aspectV = (float)codedWidth * s / (float)codedHeight;
+    if (am.eff > 0.01f) aspectV = am.eff;
+    const sp::VideoOrientation shown = sp::composeVideoOrientation(
+        sp::videoOrientationFromUserControls(rotation, mirror), stream);
+    const double aEff = (shown.turnsCCW == 1 || shown.turnsCCW == 3) ? 1.0 / aspectV : aspectV;
+    const double aspectP = vp.width / vp.height;
+    if (!(aEff > 0) || !(aspectP > 0)) return full;
+    if (aEff > aspectP) {
+        const double h = vp.height * aspectP / aEff;
+        return CGRectMake(0, (vp.height - h) / 2, vp.width, h);
+    }
+    const double w = vp.width * aEff / aspectP;
+    return CGRectMake((vp.width - w) / 2, 0, w, vp.height);
+}
+
 - (void)setAspectMode:(int)mode { std::lock_guard<std::mutex> lock(_cfgMtx); _aspectMode = mode; }
 - (void)setForcedAspect:(float)ratio {
     std::lock_guard<std::mutex> lock(_cfgMtx);

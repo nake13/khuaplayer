@@ -45,8 +45,9 @@ for feature availability.
 
 - **Broad format support:** MKV, MP4, MOV, WebM, AVI, MPEG-TS, FLV, WMV, and common
   audio formats, with hardware decoding where supported and a bundled fallback.
-- **Subtitles that travel with your video:** embedded and external text subtitles,
-  including subtitle files in the same folder. Khua does not search for or download subtitles.
+- **Subtitles that travel with your video:** embedded and external text subtitles
+  and Blu-ray PGS subtitles (.sup files and tracks in MKV and M2TS), including
+  subtitle files in the same folder. Khua does not search for or download subtitles.
 - **Natural-sounding speed control:** hold Space for Turbo playback, then release
   to return to normal speed. Voices keep their pitch.
 - **Native multichannel audio:** 5.1 and 7.1 output on supported audio devices.

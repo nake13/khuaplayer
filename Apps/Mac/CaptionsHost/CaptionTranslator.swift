@@ -24,6 +24,9 @@ final class CaptionTranslator {
     let target: Locale.Language
     private var session: TranslationSession?
     private let normalizeTransform: StringTransform?
+    // Evidence across the batches of one task (see translateBatchReliably).
+    private var provenWorking = false   // the service has returned a real translation
+    private var unprovenEchoLines = 0   // echoed lines accepted before any such proof
 
     init(source: Locale.Language, target: Locale.Language) {
         self.source = source
@@ -122,11 +125,43 @@ final class CaptionTranslator {
 
     /// One batch with a deadline. A timeout, an interrupted service connection or
     /// an internal service error drops the session and retries once with a new one.
+    ///
+    /// A batch that comes back all empty or all unchanged is retried the same way.
+    /// If the fresh session answers the same:
+    /// - all empty is a service fault;
+    /// - all unchanged is accepted once this task has seen the service translate
+    ///   other lines, because then these lines simply need no translation (a scene
+    ///   in the target language, names, interjections). Speech and embedded-track
+    ///   jobs send one window per batch, so such a batch is only a few sentences;
+    ///   treating it as a fault failed the whole task, and failed it again on every
+    ///   rerun. Before any proof, echoed lines are accepted up to a small total, so
+    ///   a service that never translates still fails early.
     private func translateBatchReliably(_ batch: [String]) async throws -> [String] {
         var retried = false
         while true {
             do {
-                return try await translateBatch(batch)
+                let out = try await translateBatch(batch)
+                guard out.count == batch.count else { return out } // reported as incomplete by the engine
+                switch CaptionTranslationCheck.verdict(sources: batch, answers: out) {
+                case .served(let translated):
+                    if translated { provenWorking = true }
+                    return out
+                case .empty:
+                    if retried { throw CaptionTranslationUnserved() }
+                case .echoed(let lines):
+                    if retried {
+                        if !provenWorking {
+                            unprovenEchoLines += lines
+                            if unprovenEchoLines >= CaptionTranslationCheck.unprovenEchoLimit {
+                                throw CaptionTranslationUnserved()
+                            }
+                        }
+                        return out
+                    }
+                }
+                retried = true
+                session?.cancel()
+                session = nil
             } catch where !retried && !Task.isCancelled && Self.isRetryable(error) {
                 retried = true
                 session?.cancel()
@@ -136,7 +171,7 @@ final class CaptionTranslator {
     }
 
     private static func isRetryable(_ error: Error) -> Bool {
-        CaptionServiceGuard.isTransient(error) || error is CaptionTranslationUnserved || TranslationError.internalError ~= error
+        CaptionServiceGuard.isTransient(error) || TranslationError.internalError ~= error
     }
 
     private func translateBatch(_ batch: [String]) async throws -> [String] {
@@ -175,7 +210,6 @@ final class CaptionTranslator {
             guard let text = byID["\(index)"] else { return out }
             out.append(text)
         }
-        if CaptionTranslationCheck.looksUnserved(sources: batch, answers: out) { throw CaptionTranslationUnserved() }
         return out
     }
 
