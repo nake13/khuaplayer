@@ -276,6 +276,8 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     private var subtitleAutoloadInFlight = false
     private var subtitleAutoloadAttempt = 0
 
+    private var subtitleAutoloadDisplacedTrack = -1
+
     private var pendingExternalSubtitleURL: URL?
     private var userTouchedSubtitleSelection = false
 
@@ -1979,19 +1981,24 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         guard pendingSubtitleAutoload, !subtitleAutoloadInFlight, hasMediaSession,
               let core, core.state == .playing || core.state == .paused,
               !userTouchedSubtitleSelection, activeExternalSubtitleURL == nil,
-              !externalSubtitleCandidates.isEmpty else { return }
+              !externalSubtitleCandidates.isEmpty,
+
+              SPSubtitleSettings.autoloadExternal() else { return }
         pendingSubtitleAutoload = false
         attemptSubtitleAutoload(index: 0)
     }
 
     private func attemptSubtitleAutoload(index: Int) {
         guard index < externalSubtitleCandidates.count,
-              !userTouchedSubtitleSelection else { return }
+              !userTouchedSubtitleSelection,
+              SPSubtitleSettings.autoloadExternal() else { return }
         let gen = playlistScanGeneration
         let url = externalSubtitleCandidates[index]
         subtitleAutoloadAttempt &+= 1
         let attempt = subtitleAutoloadAttempt
         subtitleAutoloadInFlight = true
+
+        subtitleAutoloadDisplacedTrack = core?.currentSubtitleTrackIndex ?? -1
         let accepted = core?.loadSubtitleFile(url.path, silent: true) { [weak self] ok in
 
             guard let self, self.playlistScanGeneration == gen,
@@ -2016,6 +2023,33 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
             if !self.subtitleAutoloadInFlight { self.maybeRunSubtitleAutoload() }
         } ?? false
         if !accepted { subtitleAutoloadInFlight = false }
+    }
+
+    func subtitleAutoloadSettingChanged(enabled: Bool) {
+        guard hasMediaSession, !userTouchedSubtitleSelection else { return }
+        if enabled {
+            if !externalSubtitleCandidates.isEmpty { pendingSubtitleAutoload = true }
+            maybeRunSubtitleAutoload()
+            return
+        }
+        let wasInFlight = subtitleAutoloadInFlight
+        guard wasInFlight || activeExternalSubtitleURL != nil else { return }
+        if wasInFlight {
+
+            subtitleAutoloadAttempt &+= 1
+            subtitleAutoloadInFlight = false
+        }
+        activeExternalSubtitleURL = nil
+        pendingSubtitleAutoload = true
+        let displaced = subtitleAutoloadDisplacedTrack
+        if spDebugEnabled {
+            NSLog("[SubScan] 自动加载已关闭%@，撤回到轨 %d", wasInFlight ? "（在途）" : "", displaced)
+        }
+
+        if wasInFlight, displaced >= 0 { core?.selectSubtitleTrack(at: -1) }
+
+        if displaced >= 0 { yieldDirectoryScanToForegroundIO() }
+        core?.selectSubtitleTrack(at: displaced)
     }
 
     private func scheduleDirectoryScanPoll(for generation: UInt64,

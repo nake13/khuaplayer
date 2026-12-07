@@ -54,6 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             menuItem.title = CaptionTaskCenter.shared.menuTitle(forMedia: nil)
             return CaptionTaskCenter.shared.backgroundTask != nil
         }
+        if menuItem.action == #selector(toggleSubtitleAutoloadAction(_:)) {
+            menuItem.state = SPSubtitleSettings.autoloadExternal() ? .on : .off
+        }
         return true
     }
 
@@ -419,6 +422,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let controllers = windowControllers
         MainActor.assumeIsolated {
             for wc in controllers { wc.playerViewController.endTurboForSettingsChange() }
+        }
+    }
+
+    @objc func toggleSubtitleAutoloadAction(_ sender: Any?) {
+        let enabled = !SPSubtitleSettings.autoloadExternal()
+        SPSubtitleSettings.setAutoloadExternal(enabled)
+        let controllers = windowControllers
+        MainActor.assumeIsolated {
+            for wc in controllers {
+                wc.playerViewController.subtitleAutoloadSettingChanged(enabled: enabled)
+            }
         }
     }
 

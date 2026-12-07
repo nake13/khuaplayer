@@ -149,3 +149,18 @@ enum SPSubtitleAutoload {
         }.map(\.name)
     }
 }
+
+enum SPSubtitleSettings {
+    static let autoloadExternalKey = "sp.subtitle.autoloadExternal"
+
+    static func autoloadExternal(in defaults: UserDefaults = .standard) -> Bool {
+
+        guard defaults.object(forKey: autoloadExternalKey) != nil else { return true }
+        return defaults.bool(forKey: autoloadExternalKey)
+    }
+
+    static func setAutoloadExternal(_ enabled: Bool,
+                                    in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: autoloadExternalKey)
+    }
+}

@@ -176,6 +176,10 @@ enum MainMenuBuilder {
         subMenu.addItem(withTitle: L("menu.loadSubtitle"),
                         action: #selector(PlayerViewController.loadSubtitleAction(_:)),
                         keyEquivalent: "l")
+
+        subMenu.addItem(withTitle: L("menu.subtitleAutoload"),
+                        action: #selector(AppDelegate.toggleSubtitleAutoloadAction(_:)),
+                        keyEquivalent: "")
         subMenu.addItem(.separator())
         let subTrackItem = NSMenuItem(title: L("menu.subtitleTracks"), action: nil, keyEquivalent: "")
         let subTrackMenu = NSMenu(title: L("menu.subtitleTracks"))

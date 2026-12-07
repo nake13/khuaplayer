@@ -1,0 +1,18 @@
+{
+  "en": [
+    "Added Blu-ray PGS subtitles: .sup files and tracks embedded in MKV and M2TS videos.",
+    "Added a Subtitles menu option to turn automatic loading of external subtitles on or off.",
+    "Better audio/video sync when seeking, changing speed, or opening TS and AVI files, with more reliable resume and recovery from read errors.",
+    "Fixed audio and frame-rate problems in some MKV, MPEG, and RMVB files.",
+    "Fixed a crash with some UTF-16 subtitles, subtitles loading for the wrong video, and misplaced ASS subtitles in letterboxed video.",
+    "More reliable subtitle generation and translation, with audio-language selection and clearer errors."
+  ],
+  "zh": [
+    "新增蓝光 PGS 字幕：支持 .sup 文件以及 MKV、M2TS 中的内嵌字幕轨。",
+    "“字幕”菜单新增选项，可开启或关闭自动载入外挂字幕。",
+    "拖动进度、变速以及打开 TS、AVI 文件时音画同步更好，续播和读取出错后的恢复更可靠。",
+    "修复部分 MKV、MPEG、RMVB 文件的音频和帧率问题。",
+    "修复部分 UTF-16 字幕导致的崩溃、字幕载入到错误视频，以及黑边视频中 ASS 字幕位置错误的问题。",
+    "字幕生成与翻译更可靠，可选择音频语言，错误提示更清晰。"
+  ]
+}
