@@ -18,7 +18,15 @@ Apple silicon · macOS 14 or later · Open source
 
 Download the DMG, open it, and drag **Khua** to **Applications**. The official
 download is Developer ID signed, notarized, and stapled; no extra codec packs
-or Homebrew installation are needed to use it.
+are needed to use it.
+
+You can also install Khua with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask khua
+```
+
+Khua updates itself either way.
 
 ## More than playback
 
