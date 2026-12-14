@@ -2,6 +2,14 @@
 
 All notable public releases will be documented here.
 
+## 0.9.1 (local build)
+
+- The filename and playback controls now stay in separate rows above and
+  below the video, including in full screen. Timeline previews stay in the
+  lower row so they leave subtitles visible.
+- Choose Playback → Playback Controls to restore the floating layout with
+  auto-hiding controls. The selection applies to all windows and is saved.
+
 ## 0.9.0
 
 - Added Blu-ray PGS subtitles: .sup files and tracks embedded in MKV and M2TS

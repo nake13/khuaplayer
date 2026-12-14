@@ -120,6 +120,21 @@ enum MainMenuBuilder {
         turboItem.submenu = turboMenu
         playMenu.addItem(turboItem)
 
+        let controls = NSMenuItem(title: L("menu.controls"), action: nil, keyEquivalent: "")
+        let controlsMenu = NSMenu(title: controls.title)
+        controlsMenu.identifier = NSUserInterfaceItemIdentifier("sp.controls")
+        controlsMenu.delegate = trackMenuDelegate
+        controlsMenu.autoenablesItems = false
+        for mode in ControlBarMode.allCases {
+            let item = NSMenuItem(title: mode.title,
+                                  action: #selector(AppDelegate.controlBarModeAction(_:)),
+                                  keyEquivalent: "")
+            item.tag = mode.rawValue
+            controlsMenu.addItem(item)
+        }
+        controls.submenu = controlsMenu
+        playMenu.addItem(controls)
+
         let styleItem = NSMenuItem(title: L("menu.timelineStyle"), action: nil, keyEquivalent: "")
         let styleMenu = NSMenu(title: L("menu.timelineStyle"))
         styleMenu.identifier = NSUserInterfaceItemIdentifier("sp.timelineStyle")

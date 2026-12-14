@@ -2723,22 +2723,50 @@ final class SPHoverPreviewCard: NSView {
         isHidden = true
     }
 
-    func place(centerX: CGFloat, bottomY: CGFloat, clampTo width: CGFloat) {
+    func place(centerX: CGFloat, bottomY: CGFloat, clampTo width: CGFloat,
+               maxSize: CGSize? = nil) {
         let inset: CGFloat = 3
-        let w = imageSize.width + inset * 2
-        let h = imageSize.height + inset * 2
+        var size = imageSize
+        if let maxSize {
+            let scale = min(1, (maxSize.width - 2 * inset) / size.width,
+                            (maxSize.height - 2 * inset) / size.height)
+            size = CGSize(width: size.width * scale, height: size.height * scale)
+        }
+        let w = size.width + inset * 2
+        let h = size.height + inset * 2
         let x = max(4, min(centerX - w / 2, width - w - 4)).rounded()
         let cardFrame = NSRect(x: x, y: bottomY, width: w, height: h)
         if frame != cardFrame { frame = cardFrame }
         let contentFrame = CGRect(x: inset, y: inset,
-                                  width: imageSize.width, height: imageSize.height)
+                                  width: size.width, height: size.height)
         if imageLayer.frame != contentFrame {
             noAnim { imageLayer.frame = contentFrame }
         }
     }
 }
 
+enum ControlBarMode: Int, CaseIterable {
+    case docked = 0, floating = 1
+
+    private static let key = "Khua.controlBarMode"
+    static var current: Self {
+        get { Self(rawValue: UserDefaults.standard.integer(forKey: key)) ?? .docked }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+
+    var title: String {
+        switch self {
+        case .docked: L("menu.controls.docked")
+        case .floating: L("menu.controls.floating")
+        }
+    }
+}
+
 final class SPChromeView: NSView, PlayerChromePresenting {
+    // Reserve room above the track for the hover timestamp as well.
+    static let dockedHeight: CGFloat = SPM.bot + SPM.btnRow + SPM.gapRT + SPM.trackRow + 36
+    var docked = false
+
     // Timeline clicks and drags use keyframe seeks throughout. Decoding an
     // entire GOP to refine the target raised remote 4K first-image latency from
     // about 128 ms to 905 ms, while keyframe snapping is visually unobtrusive.
@@ -3126,7 +3154,17 @@ final class SPChromeView: NSView, PlayerChromePresenting {
         let preview = previewImageProvider?(t)
         if let preview, previewCard.setImage(preview.image) {
             lastImageExact = preview.exact
-            previewCard.place(centerX: cx, bottomY: by + 24 + 6, clampTo: bounds.width)
+            if docked {
+                // Keep thumbnails in the free space between the two button groups.
+                let left = fwdBtn.frame.maxX + 4
+                let right = (xdrChip.isHidden ? rateChip : hdrLabel).frame.minX - 4
+                guard right - left >= 16 else { previewCard.hideImmediate(); return }
+                previewCard.place(centerX: (left + right) / 2, bottomY: 4,
+                                  clampTo: bounds.width,
+                                  maxSize: CGSize(width: right - left, height: track.frame.minY - 8))
+            } else {
+                previewCard.place(centerX: cx, bottomY: by + 24 + 6, clampTo: bounds.width)
+            }
             let appearing = previewCard.prepareToShow()
 
             if hoverStationary && preview.exact { previewCard.revealExact() }
@@ -3228,8 +3266,13 @@ final class SPChromeView: NSView, PlayerChromePresenting {
     }
 
     func layoutChrome(in parentBounds: NSRect) {
-        frame = NSRect(x: 0, y: 0, width: parentBounds.width, height: SPM.scrimH)
-        noAnim { scrim.frame = bounds }
+        frame = NSRect(x: 0, y: 0, width: parentBounds.width,
+                       height: docked ? Self.dockedHeight : SPM.scrimH)
+        noAnim {
+            scrim.frame = bounds
+            scrim.isHidden = docked
+            layer?.backgroundColor = docked ? NSColor(white: 0.105, alpha: 1).cgColor : nil
+        }
 
         endHover(animated: false)
         glowReset()
