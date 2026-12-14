@@ -440,6 +440,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         SPTurboSettings.rate = Double(sender.tag) / 100.0
     }
 
+    @MainActor @objc func controlBarModeAction(_ sender: NSMenuItem) {
+        guard let mode = ControlBarMode(rawValue: sender.tag), mode != .current else { return }
+        ControlBarMode.current = mode
+        for controller in windowControllers {
+            controller.playerViewController.applyControlBarMode()
+        }
+    }
+
     @objc func timelineStyleAction(_ sender: NSMenuItem) {
         let style: SPTimelineStyleSettings.Style
         switch sender.tag { case 1: style = .tide; case 2: style = .classic; default: style = .starTrail }

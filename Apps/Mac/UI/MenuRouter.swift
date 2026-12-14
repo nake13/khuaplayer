@@ -48,6 +48,9 @@ final class MenuRouter: NSObject, NSMenuDelegate {
                     item.state = abs(Double(item.tag) / 100.0 - rate) < 0.001 ? .on : .off
                 }
             }
+        case "sp.controls":
+            let selected = ControlBarMode.current.rawValue
+            for item in menu.items { item.state = item.tag == selected ? .on : .off }
         case "sp.timelineStyle":
             let cur: Int
             switch SPTimelineStyleSettings.style { case .starTrail: cur = 0; case .tide: cur = 1; case .classic: cur = 2 }

@@ -260,7 +260,32 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         }
     }
 
-    private var hasMediaSession = false
+    static let minimumHeaderHeight: CGFloat = 40
+    private let header = PassthroughView()
+    private let mediaTitle = NSTextField(labelWithString: "")
+    private var headerHeight: CGFloat {
+        guard hasMediaSession && dockedControls else { return 0 }
+        return max(Self.minimumHeaderHeight, nativeTitleInset)
+    }
+    private var nativeTitleInset: CGFloat {
+        guard let window = view.window else { return 0 }
+        return max(0, view.bounds.maxY - window.contentLayoutRect.maxY)
+    }
+    private var dockedControls = PlayerViewController.useNewUI && ControlBarMode.current == .docked
+    private var controlBarHeight: CGFloat {
+        hasMediaSession && dockedControls ? SPChromeView.dockedHeight : 0
+    }
+    private var videoAspect: NSSize?
+    private var hasMediaSession = false {
+        didSet {
+            guard oldValue != hasMediaSession else { return }
+            if !hasMediaSession {
+                videoAspect = nil
+                dismissControlsNow()
+            }
+            layoutVideo()
+        }
+    }
 
     var hasOpenMedia: Bool { hasMediaSession }
 
@@ -330,6 +355,18 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         playerView.onKeyUp = { [weak self] event in self?.handleKeyUp(event) }
         playerView.onFileDropped = { [weak self] url in self?.open(url: url) }
         view.addSubview(playerView)
+
+        // Leave the native traffic lights and window dragging to AppKit.
+        // A separate label keeps the filename visible in full screen as well.
+        header.wantsLayer = true
+        header.layer?.backgroundColor = NSColor(white: 0.105, alpha: 1).cgColor
+        header.isHidden = true
+        mediaTitle.alignment = .center
+        mediaTitle.lineBreakMode = .byTruncatingMiddle
+        mediaTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+        mediaTitle.textColor = .secondaryLabelColor
+        header.addSubview(mediaTitle)
+        view.addSubview(header)
 
         if !deferCoreCreation {
             ensureCore()
@@ -563,8 +600,36 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         core?.displayScreenChanged()
     }
 
+    private func layoutVideo() {
+        let height = min(controlBarHeight, view.bounds.height)
+        let remaining = view.bounds.divided(atDistance: height, from: .minYEdge).remainder
+        let (top, rect) = remaining.divided(atDistance: headerHeight, from: .maxYEdge)
+        header.isHidden = top.isEmpty
+        if !top.isEmpty {
+            header.frame = top
+            mediaTitle.frame = NSRect(x: 90, y: (top.height - 18) / 2,
+                                      width: max(0, top.width - 180), height: 18)
+        }
+        if playerView.frame != rect { playerView.frame = rect }
+    }
+
+    func applyControlBarMode() {
+        dockedControls = Self.useNewUI && ControlBarMode.current == .docked
+        chrome?.docked = dockedControls
+        guard hasMediaSession else { return }
+        view.window?.titleVisibility = dockedControls ? .hidden : .visible
+        hideControlsTimer?.invalidate()
+        hideControlsTimer = nil
+        layoutVideo()
+        view.needsLayout = true
+        fitCurrentVideo()
+        showControlsTemporarily()
+        if !dockedControls { armHideTimer(after: 2.5) }
+    }
+
     override func viewDidLayout() {
         super.viewDidLayout()
+        layoutVideo()
 
         guard chromeInstalled else { return }
         chromePresenter?.layout(in: view.bounds)
@@ -587,6 +652,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
     private func setupNewChrome() {
         let c = SPChromeView()
+        c.docked = dockedControls
         c.onPlayPause = { [weak self] in self?.perform(.togglePlayback) }
         c.onSeekRelative = { [weak self] d in self?.perform(.seekRelative(d)) }
         // Clicks and drags remain coarse keyframe seeks. This keeps each step
@@ -962,7 +1028,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
     private func showControlsTemporarily() {
 
-        guard hasMediaSession else { return }
+        guard hasMediaSession, chromeInstalled else { return }
         hideDeadline = ProcessInfo.processInfo.systemUptime + 2.5
         guard !isControlBarVisible else { return }
         isControlBarVisible = true
@@ -974,7 +1040,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
     private func armHideTimer(after t: TimeInterval) {
         hideControlsTimer?.invalidate()
-        guard !Self.pinControls else { return }
+        guard !dockedControls, !Self.pinControls else { return }
         let timer = Timer.scheduledTimer(withTimeInterval: t, repeats: false) { [weak self] _ in
             guard let self else { return }
             let remain = self.hideDeadline - ProcessInfo.processInfo.systemUptime
@@ -989,7 +1055,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     }
 
     private func hideControls() {
-        guard isControlBarVisible else { return }
+        guard !dockedControls, isControlBarVisible else { return }
         if isScrubbing { armHideTimer(after: 1.0); return }
 
         if Self.useNewUI, let chrome, !chrome.isHidden, let win = view.window {
@@ -1003,7 +1069,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     }
 
     private func dismissControlsNow() {
-        guard isControlBarVisible, !Self.pinControls else { return }
+        guard isControlBarVisible, !hasMediaSession || (!dockedControls && !Self.pinControls) else { return }
         hideControlsTimer?.invalidate()
         hideControlsTimer = nil
         isControlBarVisible = false
@@ -1021,7 +1087,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
         guard event.type == .leftMouseDown, event.clickCount == 1,
               !event.modifierFlags.contains(.control),
-              hasMediaSession, let win = view.window else { return }
+              !dockedControls, hasMediaSession, let win = view.window else { return }
         clickCandidate = (win.frame.origin, NSEvent.mouseLocation)
         if clickUpMonitor == nil {
 
@@ -1067,7 +1133,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
     override func mouseExited(with event: NSEvent) {
 
-        guard isControlBarVisible, !isScrubbing, let win = view.window,
+        guard !dockedControls, isControlBarVisible, !isScrubbing, let win = view.window,
               !win.frame.contains(NSEvent.mouseLocation) else { return }
         if Self.dbg { NSLog("[Chrome] 指针离开窗口 → 隐藏") }
         dismissControlsNow()
@@ -1150,7 +1216,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
             let size = SPOpeningGlimmerView.preferredSize
             let v = SPOpeningGlimmerView(frame: NSRect(
                 x: (self.view.bounds.width - size.width) / 2,
-                y: (self.view.bounds.height - size.height) / 2,
+                y: self.playerView.frame.midY - size.height / 2,
                 width: size.width, height: size.height))
             v.autoresizingMask = [.minXMargin, .maxXMargin,
                                   .minYMargin, .maxYMargin]
@@ -1196,7 +1262,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         guard let label = idleHint else { return }
         label.sizeToFit()
         label.frame.origin = NSPoint(x: (view.bounds.width - label.frame.width) / 2,
-                                     y: (view.bounds.height - label.frame.height) / 2)
+                                     y: playerView.frame.midY - label.frame.height / 2)
     }
 
     func showWelcomeNotice(_ text: String) {
@@ -1208,7 +1274,6 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
         if let window = view.window, !window.styleMask.contains(.fullScreen) {
             window.styleMask.remove(.resizable)
-            window.contentAspectRatio = .zero
             let target = WelcomeView.contentSize
             let current = window.contentRect(forFrameRect: window.frame).size
             if abs(current.width - target.width) >= 1
@@ -1368,10 +1433,16 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 #endif
     }
 
+    private func setMediaTitle(_ title: String) {
+        view.window?.title = title
+        mediaTitle.stringValue = title
+        mediaTitle.toolTip = title
+    }
+
     private func dismissEmptyStateForOpening() {
         welcome?.isHidden = true
         view.window?.styleMask.insert(.resizable)
-        view.window?.titleVisibility = .visible
+        view.window?.titleVisibility = dockedControls ? .hidden : .visible
     }
 
     private var recentOpenToken = 0
@@ -1660,7 +1731,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         currentForcedAspectTag = 0
         currentCropTag = 0
         // Install the opening indicator only after openMedia accepts the request.
-        view.window?.title = url.lastPathComponent
+        setMediaTitle(url.lastPathComponent)
         transitionPresentation(.stateChanged(.opening, presentationSnapshot(core: core)))
 
         let resumePath = url.path
@@ -1704,7 +1775,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
             if shouldResumePreviousPlayback {
                 core.play()
             }
-            view.window?.title = previousTitle
+            setMediaTitle(previousTitle)
             if previousHasMediaSession {
                 replayCoreState()
             } else {
@@ -2497,15 +2568,10 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         if state == .playing {
             let info = core.videoInfo
             if info.width > 0 && info.height > 0 {
-                let aspect = NSSize(width: CGFloat(info.width), height: CGFloat(info.height))
-
-                if let window = view.window, window.contentAspectRatio != aspect {
-                    window.contentAspectRatio = aspect
-                }
-                // contentAspectRatio constrains future manual resizing but does
-                // not resize immediately, so align the window to the media ratio
-                // as soon as playback becomes ready.
-                resizeWindowToVideoAspect(aspect)
+                videoAspect = NSSize(width: CGFloat(info.width), height: CGFloat(info.height))
+                fitCurrentVideo()
+            } else if core.audioOnlySession {
+                videoAspect = nil
             }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
@@ -2519,13 +2585,36 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
         }
     }
 
+    func fitCurrentVideo() {
+        guard let aspect = videoAspect else { return }
+        resizeWindowToVideoAspect(aspect)
+    }
+
+    func constrainedFrameSize(_ proposed: NSSize, in window: NSWindow) -> NSSize {
+        // Use the same sizing path for both layouts. A zero contentAspectRatio
+        // can give AppKit a NaN window height when restoring from full screen.
+        guard let aspect = videoAspect, window.inLiveResize,
+              !window.styleMask.contains(.fullScreen) else { return proposed }
+        let delta = window.frame.height - window.contentRect(forFrameRect: window.frame).height
+        let offset = headerHeight + controlBarHeight + delta
+        let ratio = aspect.width / aspect.height
+        let horizontal = abs(proposed.width - window.frame.width)
+        let vertical = abs(proposed.height - window.frame.height)
+        var width = horizontal >= vertical ? proposed.width : (proposed.height - offset) * ratio
+        if let visible = window.screen?.visibleFrame {
+            width = min(width, visible.width, (visible.height - offset) * ratio)
+        }
+        width = max(width, window.minSize.width, (window.minSize.height - offset) * ratio)
+        return NSSize(width: width.rounded(), height: (width / ratio).rounded() + offset)
+    }
+
     private func resizeWindowToVideoAspect(_ aspect: NSSize) {
         guard aspect.width > 0, aspect.height > 0,
               let window = view.window,
               !window.styleMask.contains(.fullScreen) else { return }
         let frame = window.frame
         let content = window.contentRect(forFrameRect: frame)
-        let chromeH = frame.height - content.height
+        let chromeH = frame.height - content.height + headerHeight + controlBarHeight
         var w = content.width
 
         let fromWelcome = windowAwaitingFirstMediaFit
@@ -2542,6 +2631,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
                 w = (h * aspect.width / aspect.height).rounded()
             }
         }
+        h += headerHeight + controlBarHeight
         if abs(h - content.height) < 1, abs(w - content.width) < 1 { return }
         if spDebugEnabled {
             NSLog("[UI] 窗口贴合视频比例 %.0fx%.0f → %.0fx%.0f", content.width,
@@ -2857,7 +2947,7 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
     private func followRenamedSource(from old: String, to new: String) {
         openMediaPath = new
         let title = (new as NSString).lastPathComponent
-        view.window?.title = title
+        setMediaTitle(title)
         if let pending = Self.pendingResumeByPath.removeValue(forKey: old) {
             Self.pendingResumeByPath[new] = pending
         }
@@ -3839,14 +3929,11 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
     private func layoutCompareOverlay() {
         guard let overlay = compareOverlay else { return }
-        overlay.frame = view.bounds
+        overlay.frame = playerView.frame
         let b = overlay.bounds
         compareDivider?.frame = NSRect(x: b.midX - 1.5, y: 0, width: 3, height: b.height)
 
-        var topInset: CGFloat = 0
-        if let win = view.window, let content = win.contentView {
-            topInset = content.bounds.maxY - win.contentLayoutRect.maxY
-        }
+        let topInset = dockedControls ? 0 : nativeTitleInset
         func place(_ label: NSTextField?, centerXFraction: CGFloat) {
             guard let label else { return }
             let s = label.fittingSize
@@ -3983,20 +4070,14 @@ final class PlayerViewController: NSViewController, SPPlayerCoreDelegate, NSMenu
 
     private func layoutPlaybackNotice() {
         guard let notice = playbackNotice else { return }
-        var topInset: CGFloat = 0
-        if let win = view.window, let content = win.contentView {
-            topInset = content.bounds.maxY - win.contentLayoutRect.maxY
-        }
+        let topInset = max(headerHeight, nativeTitleInset)
         notice.place(in: view.bounds, topInset: topInset)
     }
 
     private func layoutTurboHUD() {
         guard let hud = turboHUD else { return }
 
-        var topInset: CGFloat = 0
-        if let win = view.window, let content = win.contentView {
-            topInset = content.bounds.maxY - win.contentLayoutRect.maxY
-        }
+        let topInset = max(headerHeight, nativeTitleInset)
         hud.place(in: view.bounds, topInset: topInset)
     }
 

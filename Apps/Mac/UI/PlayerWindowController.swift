@@ -11,7 +11,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate {
 
     static func mediaContentSize(on screen: NSScreen?) -> NSSize {
         let vis = (screen ?? NSScreen.main)?.visibleFrame.size ?? .zero
-        return LaunchWindowSize.mediaContentSize(visible: vis)
+        let bars = PlayerViewController.useNewUI && ControlBarMode.current == .docked
+            ? SPChromeView.dockedHeight + PlayerViewController.minimumHeaderHeight : 0
+        let available = NSSize(width: vis.width, height: vis.height - bars)
+        var size = LaunchWindowSize.mediaContentSize(visible: available)
+        size.height += bars
+        return size
     }
 
     private static let audioOnlyExtensions: Set<String> =
@@ -63,6 +68,14 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate {
     // and return the final one to the welcome state. Without a callback, keep
     // the conservative single-window behavior of stopping and showing welcome.
     var onWillClose: (@MainActor (PlayerWindowController) -> Void)?
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        playerVC.constrainedFrameSize(frameSize, in: sender)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        playerVC.fitCurrentVideo()
+    }
 
     func windowWillClose(_ notification: Notification) {
         if let onWillClose {
